@@ -55,6 +55,7 @@ import { COMPANIONS, companionUpgradeCost, syncHeroSkillUnlocks } from "./skills
 import { RELICS, rollRelicChoices } from "./relics.js";
 import { EVENTS, MILESTONE_TEXTS } from "./narrative.js";
 import { initAssets, getBg, getSprite, drawAssetSprite } from "./assets.js";
+import { arena, actor } from "./eclipse.js";
 import { knight } from "./knight.js";
 import { landscape } from "./landscape.js";
 import { cue, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
@@ -99,9 +100,10 @@ const canvas = document.getElementById("game-canvas");
 if (!canvas) {
   throw new Error('main.js: 找不到 #game-canvas（index.html 需包含 <canvas id="game-canvas" width="640" height="360">）');
 }
-canvas.width = VIEW_W;
-canvas.height = VIEW_H;
+canvas.width = VIEW_W * 2;
+canvas.height = VIEW_H * 2;
 const ctx = canvas.getContext("2d");
+ctx.scale(2, 2);
 ctx.imageSmoothingEnabled = false;
 
 // 传统底图与回退精灵缓冲（320x180）
@@ -708,6 +710,7 @@ const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88
 
 
 let guardUI;
+let enemyRush=0;
 function handleEvent(type, p) {
   if (type === "hit" || type === "crit") cue("slash");
   if (type === "crit") cue("crit");
@@ -823,6 +826,8 @@ function handleEvent(type, p) {
       break;
 
     case "heroHurt":
+      cue("incoming");
+      enemyRush=.25;
       break; // 受击表现由 combat 的 hero_hurt 帧 + 闪白负责
 
     case "poison": // 毒蘑菇攻击时的毒雾（loop，1.2s 后渐出）
@@ -1647,10 +1652,14 @@ function render() {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   const hdBg = !classic;
-  const fire = combat.guardState().blaze;
+  const { blaze: fire, progress } = combat.guardState();
+  const heroOffset = debugScene || combat.view.companions?.length ? 34 : 0;
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
-    landscape(ctx, nowSec, travel, debugScene?.floor || state.floor, dx, dy, combat.view.bossTimeLeft > 0);
+    const floor = debugScene?.floor || state.floor;
+    if (!arena(ctx,nowSec,floor,dx,dy)) {
+      landscape(ctx, nowSec, travel, floor, dx, dy, combat.view.bossTimeLeft > 0);
+    }
   } else drawHdBackground(nowSec, dx, dy);
   if (!hdBg && !getBg()) {
     // 兜底：原版像素瓷砖背景 + back 火把特效（2x 放大）
@@ -1664,12 +1673,20 @@ function render() {
   }
 
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
-  behind(ctx,nowSec,fire);
+  behind(ctx,nowSec,fire,classic ? 0 : heroOffset);
   let usedFallback = false;
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
 
   const drawEntity = (key, spriteId, x, y, opts = {}) => {
+    if (hdBg) {
+      const positionX = x*SCALE + dx + (key === "hero" ? heroOffset : 0);
+      const at = actor(ctx,key,positionX,y*SCALE+dy,nowSec,opts,fire,progress);
+      if (at !== null) {
+        if (key === "hero") ward(ctx,at.x,nowSec,at.lift);
+        return;
+      }
+    }
     if (key === "hero" && hdBg) {
       const position = knight(ctx,x*SCALE+dx,y*SCALE+dy,nowSec,opts.anim,opts.flash,opts.alpha,fire,scrolling);
       ward(ctx,position,nowSec);
@@ -1706,9 +1723,10 @@ function render() {
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
-      const windup = Math.max(0,(combat.guardState().progress-.65)/.35);
+      const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
       drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + (mv.flash>0?3:0), mv.y - enterHop - fly, {
+        leap: Math.sin(Math.PI * (enemyRush/.25)**2),
         tilt: windup*.1,
         alpha: mv.alpha,
         flash: mv.flash,
@@ -1820,6 +1838,7 @@ function tick(now) {
   }
   if (sweepT > 0) sweepT = Math.max(0, sweepT - dt);
 
+  enemyRush = Math.max(0,enemyRush-dt);
   advanceCues(dt);
   updateFx(dt);
   if (shakeT > 0) shakeT -= dt;

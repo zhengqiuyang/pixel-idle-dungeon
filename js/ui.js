@@ -105,7 +105,19 @@ const FILTER_TIER_NAMES = { 1: '普通及以下', 2: '稀有及以下', 3: '史�
 const AFFIX_NAMES = new Map(AFFIXES.map((a) => [a.key, a.name]));
 const SKILL_ICONS = { crack: '斩', shield: '盾', warcry: '吼' };
 const TACTIC_LABELS = { auto: '自动', bossOnly: '仅Boss', belowHp: '残血' };
-const UPGRADE_ICONS = { atk: '⚔', hp: '♥', def: '▣', crit: '✦', aspd: '⚡' };
+const emblems = {
+  atk: 'M8 14 18 4 22 2 21 7 11 17 M5 12 13 20 M9 16 3 22 M3 19 6 22',
+  hp: 'M12 21 3 12 Q-2 3 7 3 Q10 3 12 7 Q16 0 21 5 Q25 10 12 21ZM3 12H8L10 9 13 15 15 12H21',
+  def: 'M12 2 21 6 20 15 12 22 4 15 3 6ZM12 3V21M4 7 12 11 20 7',
+  crit: 'M12 1 15 9 23 12 15 15 12 23 9 15 1 12 9 9ZM4 4 7 7 M20 4 17 7 M4 20 7 17 M17 17 20 20',
+  aspd: 'M14 1 4 14H11L9 23 20 9H13ZM2 6H7M17 18H22',
+  crack: 'M3 18 18 3 22 2 21 7 8 20M4 12 12 20M2 22 7 17M14 18 21 14 17 22',
+  shield: 'M12 2 21 6 20 15 12 22 4 15 3 6ZM12 6V17M7 10H17',
+  warcry:'M12 2 17 6 22 4 20 11 16 14 16 19 12 22 8 19 8 14 4 11 2 4 7 6ZM7 9 10 11 M17 9 14 11 M10 17 12 15 14 17',
+};
+function emblem(cls,id) {
+  return elHtml('span',cls,`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="${emblems[id]}"/></svg>`);
+}
 // 怪物特性兜底表（getHudState 未带 tags 时的展示文案；Boss 由 HUD 主动标「首领」）
 const FALLBACK_TRAITS = {
   slime: '粘液', bat: '迅捷', goblin: '贪婪', skeleton: '白骨',
@@ -510,7 +522,7 @@ function buildHud(hud) {
     btn.type = 'button';
     btn.dataset.skill = entry.id;
     btn.title = `${entry.name}（${entry.desc}）`;
-    btn.append(el('span', 'hud-skill-ico', SKILL_ICONS[entry.id] || '?'));
+    btn.append(emblem('hud-skill-ico',entry.id));
     const cd = el('span', 'hud-skill-cd');
     const cdTxt = el('span', 'hud-skill-cdtxt num', '');
     const tac = el('span', 'hud-skill-tac', '自动');
@@ -1303,9 +1315,9 @@ function renderUpgrades(s) {
     const info = el('div', 'up-info');
     const nameRow = el('div', 'up-name');
     nameRow.append(
-      el('span', 'up-ico', UPGRADE_ICONS[u.id] || '◆'),
+      emblem('up-ico',u.id),
       el('b', '', u.name),
-      el('span', 'up-lv num', `已购 ${l} 级`),
+      el('span', 'up-lv num', `Lv.${l}`),
     );
     const desc = el('div', 'up-desc', u.desc + capSuffix(u, s));
     info.append(nameRow, desc);
@@ -1522,6 +1534,7 @@ function renderParty(s) {
     const mult = companionLevelMult(lv);
 
     const card = el('div', 'pcard' + (isActive ? ' deployed' : ''));
+    card.dataset.id = id;
     const head = el('div', 'pcard-head');
     head.append(el('b', 'pcard-name', c.name));
     head.appendChild(
@@ -1888,7 +1901,7 @@ function openResetModal() {
 /** 序章重看（典籍页/首次启动；narrative.INTRO_LINES 逐句浮现） */
 function openIntroModal() {
   const wrap = el('div', 'intro');
-  wrap.appendChild(el('p', 'intro-cap', '—— 序章 ——'));
+  wrap.appendChild(el('p', 'intro-cap', '余烬深渊'));
   INTRO_LINES.forEach((line, i) => {
     const p = el('p', 'intro-line', line);
     p.style.animationDelay = `${0.15 + i * 0.7}s`;

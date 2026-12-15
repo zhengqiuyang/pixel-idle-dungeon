@@ -2,11 +2,11 @@
 
 # 余烬深渊 · Ember Abyss
 
-零构建像素风地下城挂机 RPG——把暗黑词条刷宝、4 人像素小队羁绊与轻肉鸽轮回塞进一个打开浏览器即玩的 320×180 像素画布。
+零构建像素风地下城挂机 RPG——把暗黑词条刷宝、4 人像素小队羁绊与轻肉鸽轮回塞进一个打开浏览器即玩的 1280×720 高清画布。
 
 [![Play Online](https://img.shields.io/badge/Play-GitHub%20Pages-f5b92c?style=flat-square)](https://zhengqiuyang.github.io/pixel-idle-dungeon/)
 [![Vanilla JS](https://img.shields.io/badge/Vanilla%20JS-ES%20Modules-5aa2e8?style=flat-square)](package.json)
-[![Pixel Canvas](https://img.shields.io/badge/Canvas-320x180%20Pixel-a86ae8?style=flat-square)](js/main.js)
+[![Pixel Canvas](https://img.shields.io/badge/Canvas-1280x720%20Pixel-a86ae8?style=flat-square)](js/main.js)
 [![pixelfx MIT](https://img.shields.io/badge/pixelfx-MIT%20License-58b03c?style=flat-square)](vendor/pixelfx/LICENSE)
 
 [快速开始](#quickstart) · [设计取舍](#why) · [核心循环](#how-it-works) · [实测体量](#proof) · [参考文档](#reference) · [当前边界](#limits)
@@ -76,7 +76,7 @@ flowchart LR
 | 维度 | 实装规模 | 代码出处 |
 |---|---|---|
 | 核心源码体量 | 11 个原生 JS 模块 + CSS/HTML 共 10,677 行 | [js/main.js](js/main.js) |
-| 像素美术与场景 | 82 帧字符网格精灵 · 8 套主题地牢与视差行军 | [js/sprites.js](js/sprites.js) |
+| 像素美术与场景 | 8 幅场景、6 帧骑士、3 帧龙形态与动态环境光 | [js/eclipse.js](js/eclipse.js) |
 | 战斗特效 | 接入 23 个 `pixelfx` 像素粒子/数字/状态特效 | [vendor/pixelfx/README.md](vendor/pixelfx/README.md) |
 | 暗黑刷宝词条 | 12 件独特机制传说暗金 · 7 种随机副词条 | [js/data.js](js/data.js) |
 | 小队与构筑 | 3 项勇者战术技能 · 3 位伙伴 · 5 套小队羁绊 | [js/skills.js](js/skills.js) |
@@ -134,5 +134,5 @@ flowchart LR
 > 本项目为纯浏览器前端单机游戏，**不提供**后端账户系统、云存档同步、联机对战或全球排行榜。
 
 * 存档仅保存在当前浏览器的 `localStorage`（key 为 `pixel-idle-dungeon-v1`），清理浏览器缓存或无痕窗口关闭后会丢失进度，换设备前请务必在「典籍 → 导出存档」手动备份。
-* 全部角色与地牢像素图由 [js/sprites.js](js/sprites.js) 字符网格直接生成，无外部 PNG/SpriteSheet 美术资源管线。
+* 默认使用 [日蚀主题图集](assets/eclipse/)（由 OpenAI ImageGen 生成，WebP 编码），在浏览器本地加载。旧版精灵与场景作为加载回退保留。可在地址后加 `?classic` 查看旧版战斗素材。
 * 仓库根目录暂未单独放置整库开源 `LICENSE` 文件；仅 `vendor/pixelfx/` 目录下附带其自身的 MIT 许可协议。

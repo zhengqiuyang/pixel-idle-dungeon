@@ -2,7 +2,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 
-const types = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png" };
+const types = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png", webp: "image/webp" };
 const url = "http://127.0.0.1:8021/";
 http.createServer(async (req, res) => {
   const path = new URL(req.url, url).pathname;

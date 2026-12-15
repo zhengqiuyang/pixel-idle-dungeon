@@ -44,7 +44,7 @@ function volley(c,x,y,p,n,col){
   }
   c.restore();
 }
-export function behind(c,t,blaze){
+export function behind(c,t,blaze,offset=0){
   c.save();
   const boss=cues.get("boss");
   if(boss<1.45){
@@ -74,18 +74,26 @@ export function behind(c,t,blaze){
   }
   c.globalCompositeOperation="lighter";
   if(blaze>0){
-    c.save();c.translate(220,298);c.scale(1,.24);
+    c.save();c.translate(220+offset,298);c.scale(1,.24);
     c.globalAlpha=Math.min(.85,blaze);
     seal(c,0,0,54,t*1.7,"#ff9840");c.restore();
   }
   for(const [id,x,y,r,col] of [["shield",220,251,58,"#43dfff"],["warcry",220,246,70,"#ff683d"],["irene",220,254,50,"#ffdf65"],["vera",452,241,55,"#b659ff"]]){
     const q=cues.get(id);
-    if(q<1){c.globalAlpha=Math.sin(q*PI);seal(c,x,y,r*(.65+q*.5),q*2,col)}
+    if(q<1){c.globalAlpha=Math.sin(q*PI);seal(c,x===220?x+offset:x,y,r*(.65+q*.5),q*2,col)}
   }
   c.restore();
 }
 export function foreground(c,blaze) {
   c.save();c.globalCompositeOperation="lighter";
+  const hit=cues.get("incoming")/.26;
+  if(hit<1){
+    const u=225+215*(1-Math.min(1,hit*3));
+    c.globalAlpha=1-hit;
+    stroke(c,"#ff665c",3,u,234,u+40,238,u+80,232);
+    volley(c,245,244,hit,16,"#ff5839");
+    c.globalAlpha=1;
+  }
   const p=cues.get("slash")/.29;
   if(p<1){
     c.globalAlpha=sin(PI*pow(p,.7));
@@ -175,17 +183,17 @@ export function number(text,color,crit,heal){
   if(lane==null) labels.splice(labels.indexOf(same[0]),1);
   labels.push({text,color,crit,heal,lane:lane??same[0].lane,t:0});
 }
-export function ward(c,x,t){
+export function ward(c,x,t,lift=0){
 
   if(shieldDuration<=0)return;
-  c.save();c.translate(x,257);
+  c.save();c.translate(x,242-lift);
   c.globalAlpha=Math.min(.85,shieldDuration*5);
   c.strokeStyle="#85eaff";c.lineWidth=2;
-  c.beginPath();c.arc(0,0,51,0,tau);c.stroke();
+  c.beginPath();c.arc(0,0,60,0,tau);c.stroke();
   c.fillStyle="#53d9ff15";c.fill();
   for(let i=0;i<6;i++){
     c.rotate(tau/6);
-    c.beginPath();c.arc(0,0,54,t*.8,t*.8+.43);c.stroke();
+    c.beginPath();c.arc(0,0,63,t*.8,t*.8+.43);c.stroke();
   }
   c.restore();
 }

@@ -1,0 +1,176 @@
+// Atlas coordinates use source pixels. Stage coordinates are in 640 × 360 units.
+const sheets = {};
+function sheet(name) {
+  if (!sheets[name]) {
+    const img = new Image();
+    img.src = new URL('../assets/eclipse/' + name + '.webp', import.meta.url);
+    sheets[name] = img;
+  }
+  return sheets[name].naturalWidth ? sheets[name] : null;
+}
+for (const id of ['cathedral','knight','beasts','court']) sheet(id);
+const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
+const { sin, cos, PI } = Math;
+
+function light(c,x,y,r,color,a) {
+  const g = c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,color);
+  g.addColorStop(1,color+'00');
+  c.save();
+  c.globalCompositeOperation='lighter';
+  c.globalAlpha*=a;
+  c.fillStyle=g;
+  c.fillRect(x-r,y-r,r*2,r*2);
+  c.restore();
+}
+
+export function arena(c,t,floor,dx,dy) {
+  const zone = Math.floor((floor-1)/5)%8;
+  const img = sheet(!zone?'cathedral':zone<5?'worlds':'depths');
+  if (!img) return false;
+  const cell = (zone-1)%4;
+  const hue = accents[zone];
+  c.save();
+  c.translate(dx,dy);
+  c.imageSmoothingEnabled=true;
+  if (zone) {
+    // The painted bridge is at 77% in the atlas. Place its surface at y=300.
+    c.drawImage(img,2+cell%2*836,2+Math.floor(cell/2)*470,832,464,-6,0,652,386);
+  } else {
+    c.drawImage(img,-3,0,646,360);
+    for(const x of [29,612])light(c,x,127,46,'#ff9225',.21+.08*sin(t*8+x));
+    light(c,363,60,81,hue,.075+.04*sin(t*2));
+  }
+  const shade=c.createLinearGradient(0,0,0,360);
+  for(const [h,a] of [[0,.42],[.25,.02],[.52,.06],[.76,zone ? .43 : .26],[.83,.08],[1,.91]]){
+    shade.addColorStop(h,'rgba(2,8,13,'+a+')');
+  }
+  c.fillStyle=shade;
+  c.fillRect(0,0,640,360);
+  // Independent wind fields for snow, ash, spores and foreground leaves.
+  const snow=zone===3, leaves=zone===0||zone===5;
+  for(let i=0;i<(snow?175:74);i++){
+    const v=i%7+1, speed=t*(7+v*3);
+    const x=((i*213+speed*.55+sin(i+t)*13)%680+680)%680-20;
+    const y=((i*157+(snow||leaves?speed:-speed))%345+345)%345;
+    c.globalAlpha=.46+.34*sin(i*19+t*1.9);
+    if(leaves && i%5===0){
+      c.save();c.translate(x,y);c.rotate(t+i);
+      c.fillStyle=zone?'#ddf164':'#fd552b';
+      c.beginPath();c.ellipse(0,0,1.2+sin(t*4+i),3.4,0,0,2*PI);c.fill();
+      c.restore();
+    } else {
+      c.fillStyle=snow?'#fff':accents[zone];
+      c.fillRect(x,y,v*.28,v*.28);
+    }
+  }
+  c.globalAlpha=1;
+  if(zone===6 && t%6<.13)light(c,240,50,430,'#bcaaff',.37);
+  c.restore();
+  return true;
+}
+
+// left, top, width, height, ground baseline, rendered width
+const figures={
+  slime:[0,0,443,436,416,86], bat:[444,0,443,436,389,92],
+  goblin:[888,0,442,436,407,115], skeleton:[1331,0,443,436,413,111],
+  mushroom:[0,441,443,446,419,95], gargoyle:[444,441,443,446,420,117],
+  imp:[888,441,442,446,417,88], ghost:[1331,441,443,446,441,104],
+  goblinKing:[0,0,502,503,488,161], boneLord:[506,0,512,503,488,169],
+  golem:[1024,0,512,503,488,176], vera:[0,510,498,502,482,100],
+  irene:[500,510,517,502,482,104], kai:[1020,510,516,502,482,91],
+};
+const party = new Set(["irene","vera","kai"]);
+const court = new Set(['goblinKing','boneLord','golem','vera','irene','kai']);
+const dragon = [[0,0,680,665,640,210],[693,0,664,665,640,190],[1362,0,810,665,640,224]];
+const poses = [
+  [0,0,508,498,472,147],[512,0,508,498,472,147],[1024,0,512,498,472,148],
+  [0,511,466,485,456,135],[470,511,585,485,448,170],[1056,511,480,485,448,139]
+];
+function draw(c,img,frame,x,y,flash) {
+  const [u,v,w,h,base,width]=frame;
+  const args=[img,u,v,w,h,x-width/2,y-base*width/w,width,h*width/w];
+  c.drawImage(...args);
+  if(flash>0){
+    c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.52;c.drawImage(...args);c.restore();
+  }
+}
+function shadow(c,x,y,r) {
+  c.save();c.fillStyle='#01060bbd';
+  c.beginPath();c.ellipse(x,y,r,5,0,0,PI*2);c.fill();c.restore();
+}
+export function actor(c,key,x,y,t,o,fire,progress) {
+  key=key.split('_')[0].replace(/\d+$/,'');
+  const hero=key==='hero';
+  const img=sheet(hero?'knight':key==='dragon'?'wyrm':court.has(key)?'court':'beasts');
+  if(!img || !(hero || figures[key] || key==='dragon'))return null;
+  c.save();
+  c.imageSmoothingEnabled=true;
+  c.globalAlpha=o.alpha??1;
+  let frame=figures[key];
+  let lift=0;
+  if(hero){
+    const anim=o.anim;
+    const p=anim?.name==='atk' ? 1-anim.t/anim.dur : -1;
+    const pose=p<0?(sin(t*4)>0?1:0):p<.19?2:p<.38?3:p<.77?4:5;
+    frame=poses[pose];
+    if(p>=0){
+      const dash=Math.sin(PI*Math.min(p,1))**2;
+      x+=(352-x)*dash;
+      lift=pose===3?17:0;
+      if(pose===4){
+        c.save();
+        for(let i=1;i<4;i++){c.globalAlpha=.17/i;draw(c,img,frame,x-26*i,y,0)}
+        c.restore();
+      }
+    }else if(anim?.name==='hurt')x-=9;
+    light(c,x,y-54,104,fire?'#ff5926':'#44edee',fire ? .42 : .13);
+  }else{
+    const act=o.act||0;
+    if(key==='dragon')frame=dragon[progress>.79?2:progress>.5?1:0];
+    if(key==='irene'){
+      x+=14;lift=42+sin(t*3)*6+act*9;
+      light(c,x,y-lift-70,55,'#ffcd69',.16+act*.32);
+    }
+    if(key==='kai'){
+      if(act>.2){
+        c.save();c.globalCompositeOperation='lighter';c.globalAlpha=act*.44;
+        c.strokeStyle='#9c73fb';c.lineWidth=2;
+        for(let i=0;i<4;i++){
+          c.beginPath();c.moveTo(x,y-18+i*4);
+          c.quadraticCurveTo(x+80,y-18-i*12,x+act*190,y-45+i*7);
+          c.stroke();
+        }
+        c.restore();
+      }
+      x+=act*172;lift=act*13;
+    }
+    if(key==='vera'){
+      x+=12;
+      lift=act*7;
+      if(act>0){
+        const u=x+24+(440-x)*act, v=y-83-34*sin(PI*act);
+        light(c,u,v,18,'#41ffff',.72);
+        c.fillStyle='#c4ffff';c.beginPath();c.arc(u,v,3,0,2*PI);c.fill();
+      }
+      light(c,x+24,y-83,18+act*16,'#2afff2',.45);
+    }
+    if(key==='bat'||key==='ghost')lift=18+sin(t*4)*5;
+    if(key==='imp')lift=6;
+    if(!party.has(key)) {
+      const leap=o.leap||0;
+      x+=18-leap*(key==='dragon'?66:103);
+      lift+=leap*12;
+    }
+    if(progress>.64 && !party.has(key)){
+      light(c,x+18,y-8,60,'#ff492f',(progress-.64)*.92);
+    }
+    if(key==='slime')light(c,x,y-28,54,'#98fe29',.2);
+    if(key==='dragon'||key==='golem')light(c,x,y-76,110,'#ff480c',.26);
+
+  }
+  shadow(c,x,300,frame[5]*.31);
+  draw(c,img,frame,x,y-lift,o.flash);
+  c.restore();
+  return {x,lift};
+}
