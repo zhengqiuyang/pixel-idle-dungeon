@@ -1045,7 +1045,7 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
-    active, attempted, sparks, blaze,
+    active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
     exposed: active && monster.data.isBoss && swing % 3 === 2,
     ready: active && !attempted && monTimer <= GUARD_WINDOW,
     progress: active ? 1 - monTimer / interval : 0,

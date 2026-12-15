@@ -144,3 +144,6 @@ body {background:linear-gradient(#050d12dc,#03090df7),url(../assets/eclipse/cath
   .hud-bubble {width:58%;padding:3px 5px;top:17%}
   .hud-bubble-txt {font-size:10px;line-height:1.35}
 }
+.mix-row {display:grid;grid-template-columns:6em minmax(0,1fr) 4em;gap:6px;align-items:center;color:var(--ink-dim);font-size:12px;padding:3px 6px}
+.mix-row input {min-width:0;width:100%;accent-color:var(--jade)}
+.mix-row .num {text-align:right;color:var(--gold-hi)}

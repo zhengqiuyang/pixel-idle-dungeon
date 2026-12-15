@@ -8,7 +8,7 @@ function sheet(name) {
   }
   return sheets[name].naturalWidth ? sheets[name] : null;
 }
-for (const id of ['cathedral','knight','beasts','court']) sheet(id);
+for (const id of ['cathedral','knight','beasts','court','counter']) sheet(id);
 const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
 const { sin, cos, PI } = Math;
 
@@ -87,6 +87,11 @@ const poses = [
   [0,0,508,498,472,147],[512,0,508,498,472,147],[1024,0,512,498,472,148],
   [0,511,466,485,456,135],[470,511,585,485,448,170],[1056,511,480,485,448,139]
 ];
+// New poses are drawn frames, not faded copies of the idle character.
+const counterFrames = [
+  [0,0,484,450,433,140], [493,0,514,451,431,149], [1012,0,524,450,431,152],
+  [0,461,494,530,492,143], [499,459,508,540,467,147], [1012,460,524,540,490,152]
+];
 function draw(c,img,frame,x,y,flash) {
   const [u,v,w,h,base,width]=frame;
   const args=[img,u,v,w,h,x-width/2,y-base*width/w,width,h*width/w];
@@ -99,17 +104,27 @@ function shadow(c,x,y,r) {
   c.save();c.fillStyle='#01060bbd';
   c.beginPath();c.ellipse(x,y,r,5,0,0,PI*2);c.fill();c.restore();
 }
-export function actor(c,key,x,y,t,o,fire,progress) {
+export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   key=key.split('_')[0].replace(/\d+$/,'');
   const hero=key==='hero';
-  const img=sheet(hero?'knight':key==='dragon'?'wyrm':court.has(key)?'court':'beasts');
+  let img=sheet(hero?'knight':key==='dragon'?'wyrm':court.has(key)?'court':'beasts');
   if(!img || !(hero || figures[key] || key==='dragon'))return null;
   c.save();
   c.imageSmoothingEnabled=true;
   c.globalAlpha=o.alpha??1;
   let frame=figures[key];
   let lift=0;
-  if(hero){
+  const counter = hero && parryAge < .4 && o.anim?.name !== 'hurt' && sheet('counter');
+  if(counter){
+    img=counter;
+    const phase=parryAge/.4;
+    const index=Math.min(5,Math.floor(phase*6));
+    frame=counterFrames[index];
+    const dash=sin(PI*phase)**2;
+    x+=(366-x)*dash;
+    lift=phase<.5?0:26*sin((phase-.5)*2*PI)**2;
+    light(c,x,y-54,96,fire?'#ff9130':'#55edff',.32);
+  }else if(hero){
     const anim=o.anim;
     const p=anim?.name==='atk' ? 1-anim.t/anim.dur : -1;
     const pose=p<0?(sin(t*4)>0?1:0):p<.19?2:p<.38?3:p<.77?4:5;
@@ -118,11 +133,6 @@ export function actor(c,key,x,y,t,o,fire,progress) {
       const dash=Math.sin(PI*Math.min(p,1))**2;
       x+=(352-x)*dash;
       lift=pose===3?17:0;
-      if(pose===4){
-        c.save();
-        for(let i=1;i<4;i++){c.globalAlpha=.17/i;draw(c,img,frame,x-26*i,y,0)}
-        c.restore();
-      }
     }else if(anim?.name==='hurt')x-=9;
     light(c,x,y-54,104,fire?'#ff5926':'#44edee',fire ? .42 : .13);
   }else{

@@ -38,7 +38,7 @@
 // ============================================================================
 
 import {
-  createFrame, createFx, composite, hex, mix, scale, stockActor,
+  createFrame, createFx, composite, hex, mix, scale,
 } from "../vendor/pixelfx/src/core/index.js";
 import * as sprites from "./sprites.js"; // 命名空间导入：drawDecor / SPRITE_ANIM 出现即自动启用
 import { drawSprite } from "./sprites.js";
@@ -58,7 +58,7 @@ import { initAssets, getBg, getSprite, drawAssetSprite } from "./assets.js";
 import { arena, actor } from "./eclipse.js";
 import { knight } from "./knight.js";
 import { landscape } from "./landscape.js";
-import { cue, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
+import { cue, cueAge, resetCues, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
 import { mountGuard } from "./guard.js";
 import * as combat from "./combat.js";
 
@@ -69,21 +69,16 @@ import * as critHit        from "../vendor/pixelfx/src/fx/impacts/crit-hit.js";
 import * as groundSlam     from "../vendor/pixelfx/src/fx/impacts/ground-slam.js";
 import * as damageNumber   from "../vendor/pixelfx/src/fx/ui/damage-number.js";
 import * as critNumber     from "../vendor/pixelfx/src/fx/ui/crit-number.js";
-import * as levelUpFx      from "../vendor/pixelfx/src/fx/ui/level-up.js";
 import * as coinCollect    from "../vendor/pixelfx/src/fx/ui/coin-collect.js";
 import * as poofFx         from "../vendor/pixelfx/src/fx/spawn/poof.js";
 import * as spawnPortal    from "../vendor/pixelfx/src/fx/spawn/spawn-portal.js";
 import * as xpOrb          from "../vendor/pixelfx/src/fx/pickups/xp-orb.js";
 import * as lootBeam       from "../vendor/pixelfx/src/fx/pickups/loot-beam.js";
 import * as torchFx        from "../vendor/pixelfx/src/fx/fire/torch.js";
-import * as healFx         from "../vendor/pixelfx/src/fx/holy/heal.js";
-import * as divineShield   from "../vendor/pixelfx/src/fx/holy/divine-shield.js";
-import * as rageFx         from "../vendor/pixelfx/src/fx/status/rage.js";
 import * as burningFx      from "../vendor/pixelfx/src/fx/status/burning.js";
 import * as bleedingFx     from "../vendor/pixelfx/src/fx/status/bleeding.js";
 import * as slowedFx       from "../vendor/pixelfx/src/fx/status/slowed.js";
 import * as zapHit         from "../vendor/pixelfx/src/fx/lightning/zap-hit.js";
-import * as resurrectionFx from "../vendor/pixelfx/src/fx/holy/resurrection.js";
 import * as poisonCloud    from "../vendor/pixelfx/src/fx/nature/poison-cloud.js";
 import * as smallExplosion from "../vendor/pixelfx/src/fx/explosions/small-explosion.js";
 
@@ -170,7 +165,6 @@ const classic = new URLSearchParams(location.search).has("classic");
 const fxs = [];
 function spawnFx(mod, opts, opts2 = {}) {
   if (!classic) {
-    if (mod === divineShield) return shield(opts2.transient || .45);
     if (mod === damageNumber || mod === critNumber) {
       return number(opts.text, opts.palette?.[5] || "#fff1d2", mod === critNumber, opts.text.startsWith("+"));
     }
@@ -723,18 +717,19 @@ function handleEvent(type, p) {
   }
   switch (type) {
     case "early":
+      sfx.early();
       guardUI?.flash("过早 · 等下一击", "miss");
       break;
     case "counter":
+      cue("parry");
+      sfx.parry();
       if (p.exposed) addLog("击破首领破绽！追加首领生命上限 5% 的伤害。");
       guardUI?.flash(p.exposed ? "破绽击破" : p.surge ? "初火觉醒" : p.mend ? "回春反击" : "完美反击", "win");
       spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 18, seed: 7 });
-      spawnFx(divineShield, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: 0.45 });
+      shield(0.45);
       if (p.surge) {
-        spawnFx(rageFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: 8 });
-        sfx.boss();
         addLog("初火觉醒！接下来 8 秒，勇者普攻倍率翻倍。");
-      } else sfx.respawn();
+      }
       break;
     case "hit": // 普通攻击：挥剑 + 打击火花 + 伤害数字
       if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
@@ -793,7 +788,7 @@ function handleEvent(type, p) {
     }
 
     case "levelup":
-      spawnFx(levelUpFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
+      cue("level");
       sfx.levelup();
       addLog(`升到 ${p.newLevel} 级！`);
       break;
@@ -816,7 +811,7 @@ function handleEvent(type, p) {
       break;
 
     case "respawn":
-      spawnFx(healFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
+      cue("heal");
       sfx.respawn();
       addLog("勇者满血复活！");
       break;
@@ -827,6 +822,7 @@ function handleEvent(type, p) {
 
     case "heroHurt":
       cue("incoming");
+      sfx.hurt();
       enemyRush=.25;
       break; // 受击表现由 combat 的 hero_hurt 帧 + 闪白负责
 
@@ -842,20 +838,19 @@ function handleEvent(type, p) {
       if (id === "crack") {
         // 裂地重斩：落点地面重击（伤害数字由本次直击的 hit/crit 事件负责）
         spawnFx(groundSlam, { x: combat.MONSTER_X, y: combat.GROUND_Y, seed: 3 });
-        sfx.crit();
+        sfx.crack();
         shake(0.12);
         addLog(`施放技能：${p.name || "裂地重斩"}（${p.dmg ?? 0} 伤害 · 破甲 30% 5 秒）`);
       } else if (id === "shield") {
         // 圣火护盾：金光护罩循环特效（随增益时长渐出）
         const dur = Math.max(0.5, Number(p.dur) || 6);
-        spawnFx(divineShield, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: dur });
-        sfx.respawn();
+        shield(dur);
+        sfx.shield();
         addLog(`施放技能：${p.name || "圣火护盾"}（护盾 ${p.shield ?? 0} · 反伤 20% ${Math.round(dur)} 秒）`);
       } else if (id === "warcry") {
         // 战吼狂暴：怒气循环特效（随增益时长渐出）
         const dur = Math.max(0.5, Number(p.dur) || 8);
-        spawnFx(rageFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: dur });
-        sfx.boss();
+        sfx.warcry();
         addLog(`施放技能：${p.name || "战吼狂暴"}（全队攻速 +20% · 暴击 +10% · ${Math.round(dur)} 秒）`);
       } else {
         addLog(`施放技能：${p.name || p.skillId || "?"}`);
@@ -866,7 +861,7 @@ function handleEvent(type, p) {
     case "lightning": // 暗金 chainLightning/lightningOnHit：落雷 + 电光伤害数字
       spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 18, seed: 7 });
       spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}`, palette: PAL_LIGHTNING });
-      sfx.hit();
+      sfx.arc();
       break;
 
     case "dotTick": // 灼烧/流血每秒跳字（不配音效：一秒一跳会吵）
@@ -901,7 +896,7 @@ function handleEvent(type, p) {
       break;
 
     case "cheatDeath": // 暗金 cheatDeath：致命伤免死——凤凰余烬重燃
-      spawnFx(resurrectionFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
+      cue("revive");
       sfx.respawn();
       shake(0.15);
       addLog(`暗金之力发动：致命一击被挡下（余 ${p.hp ?? 0} 血，60 秒内不再免死）`);
@@ -926,34 +921,35 @@ function handleEvent(type, p) {
         if (p.dmg > 0) {
           spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 6, text: `-${p.dmg}`, palette: PAL_LIGHTNING });
         }
-        sfx.hit();
+        sfx.arc();
         const skLabel = p.skillId === "chainNova" ? "链式新星" : "奥术飞弹";
         addLog(`${cname} 施放 ${skLabel}（${p.dmg ?? 0} 伤害）`);
       } else if (p.id === "irene") {
+        sfx.heal();
         if (p.skillId === "aegis") {
-          spawnFx(divineShield, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: 2.2 });
-          sfx.respawn();
+          shield(2.2);
+
           addLog(`${cname} 施放 圣光庇护（+${p.shield ?? 0} 护盾）`);
         } else if (p.skillId === "purify") {
-          spawnFx(healFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
-          sfx.respawn();
+          cue("heal");
+
           addLog(`${cname} 施放 净化，驱散了中毒并恢复 ${p.heal ?? 0} 生命`);
         } else {
-          spawnFx(healFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
+          cue("heal");
           const extra = p.shield > 0 ? ` · 溢出护盾 +${p.shield}` : "";
           addLog(`${cname} 施放 治疗波动（+${p.heal ?? 0} 生命${extra}）`);
         }
       } else if (p.id === "kai") {
         if (p.skillId === "bleedingStrike") {
           spawnFx(bleedingFx, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 2 });
-          sfx.hit();
+          sfx.flurry();
           addLog(`${cname} 施放 撕裂突袭，施加流血！`);
         } else {
           spawnFx(critHit, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 24, aim: 0.12 });
           if (p.dmg > 0) {
             spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 6, text: `-${p.dmg}`, palette: PAL_BLEED });
           }
-          sfx.crit();
+          sfx.flurry();
           const skLabel = p.skillId === "execute" ? "暗影斩杀" : "连斩乱舞";
           addLog(`${cname} 施放 ${skLabel}（${p.dmg ?? 0} 伤害）`);
         }
@@ -1142,6 +1138,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
+    resetCues();
     combat.init(state, hooks); // 战斗运行时按新档重开
     saveGame(state);
     refreshUI();
@@ -1153,6 +1150,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
+    resetCues();
     combat.init(state, hooks);
     saveGame(state);
     refreshUI();
@@ -1340,7 +1338,7 @@ const actions = {
       }
       case "healFull": {
         state.hero.hpNow = state.hero.maxHp;
-        spawnFx(healFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) });
+        cue("heal");
         sfx.respawn();
         outcome = `勇者恢复至满血（${Math.round(state.hero.maxHp)}）`;
         break;
@@ -1386,6 +1384,7 @@ const actions = {
         state.floor = Math.max(1, Math.floor(Number(state.floor) || 1)) + step;
         state.killsOnFloor = 0;
         state.bestFloor = Math.max(state.bestFloor || 1, state.floor);
+        resetCues();
         combat.init(state, hooks);
         sfx.levelup();
         outcome = `跃迁至第 ${state.floor} 层 · ${floorName(state.floor)}`;
@@ -1421,6 +1420,7 @@ const actions = {
       `第 ${sum.prestigeCount} 次凯旋：自第 ${sum.prevFloor} 层携回 ${sum.embersGained} 灵魂余烬（保留 ${sum.keptItems} 件装备）`,
     );
     syncHeroSkillUnlocks(state);
+    resetCues();
     combat.init(state, hooks);
     themedFloor = state.floor;
     applyTheme(themeForFloor(state.floor), true);
@@ -1464,6 +1464,7 @@ addLog(`欢迎来到余烬深渊！当前第 ${state.floor} 层 · ${floorName(s
 combat.init(state, debugScene ? { onEvent() {} } : hooks);
 
 // 音频：首次用户手势解锁（audio.js 幂等；ui.js 的按钮点击也会补调）
+window.addEventListener("keydown", initAudio, { passive:true });
 window.addEventListener("pointerdown", () => initAudio(), { passive: true });
 
 // 自动存档：每 5 秒（BALANCE.SAVE_INTERVAL_MS）+ beforeunload + visibilitychange
@@ -1652,7 +1653,7 @@ function render() {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   const hdBg = !classic;
-  const { blaze: fire, progress } = combat.guardState();
+  const { blaze: fire, progress, warcry } = combat.guardState();
   const heroOffset = debugScene || combat.view.companions?.length ? 34 : 0;
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
@@ -1681,15 +1682,15 @@ function render() {
   const drawEntity = (key, spriteId, x, y, opts = {}) => {
     if (hdBg) {
       const positionX = x*SCALE + dx + (key === "hero" ? heroOffset : 0);
-      const at = actor(ctx,key,positionX,y*SCALE+dy,nowSec,opts,fire,progress);
+      const at = actor(ctx,key,positionX,y*SCALE+dy,nowSec,opts,fire,progress,cueAge("parry"));
       if (at !== null) {
-        if (key === "hero") ward(ctx,at.x,nowSec,at.lift);
+        if (key === "hero") ward(ctx,at.x,nowSec,at.lift,warcry || fire);
         return;
       }
     }
     if (key === "hero" && hdBg) {
       const position = knight(ctx,x*SCALE+dx,y*SCALE+dy,nowSec,opts.anim,opts.flash,opts.alpha,fire,scrolling);
-      ward(ctx,position,nowSec);
+      ward(ctx,position,nowSec,0,warcry || fire);
       return;
     }
     const png = getSprite(key);
@@ -1701,6 +1702,7 @@ function render() {
     if (png) {
       drawGroundShadow(x * SCALE + dx, y * SCALE + dy, png.w * 0.72);
       drawAssetSprite(ctx, png, x * SCALE + dx, y * SCALE + dy, opts);
+      if (key === "hero") ward(ctx,x*SCALE+dx,nowSec,0,warcry || fire);
       return;
     }
     usedFallback = true;

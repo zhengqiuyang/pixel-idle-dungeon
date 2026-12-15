@@ -1,6 +1,12 @@
 // Layered combat choreography in 640 × 360 screen space.
 const {sin, cos, PI, pow}=Math, tau=PI*2;
 const cues=new Map();
+export function cueAge(id){return cues.get(id) ?? Infinity}
+export function resetCues(){
+  cues.clear();
+  labels.length=0;
+  shieldDuration=0;
+}
 export function cue(id){cues.set(id,0)}
 export function advanceCues(dt){
   shieldDuration=Math.max(0,shieldDuration-dt);
@@ -94,10 +100,13 @@ export function foreground(c,blaze) {
     volley(c,245,244,hit,16,"#ff5839");
     c.globalAlpha=1;
   }
-  const p=cues.get("slash")/.29;
+  const counter=cueAge("parry")/.4;
+  const p=counter<1 ? Math.max(0,(counter-.23)/.72) : cues.get("slash")/.29;
   if(p<1){
     c.globalAlpha=sin(PI*pow(p,.7));
-    c.save();c.translate(300+95*p,233);c.rotate(.28);
+    c.save();c.translate(300+95*p,233);
+    if(counter<1)c.scale(1,-1);
+    c.rotate(.28);
     for(let j=0;j<3;j++){
       c.beginPath();c.moveTo(-86,-66);
       c.quadraticCurveTo(120+j*5,-49,86,68);
@@ -183,7 +192,34 @@ export function number(text,color,crit,heal){
   if(lane==null) labels.splice(labels.indexOf(same[0]),1);
   labels.push({text,color,crit,heal,lane:lane??same[0].lane,t:0});
 }
-export function ward(c,x,t,lift=0){
+// Status effects add light only. They never draw their own character.
+export function ward(c,x,t,lift=0,rage=0){
+  c.save();
+  c.globalCompositeOperation="lighter";
+  c.translate(x,300-lift);
+  if(rage>0){
+    for(let i=0;i<14;i++){
+      const p=(t*1.4+i*.618)%1;
+      const u=sin(i*4+t)*43;
+      c.globalAlpha=sin(p*PI)*.82;
+      stroke(c,i%2?"#ff7639":"#ffca55",1.6,u,-p*84,u+sin(t*7+i)*3,-p*84-5);
+    }
+  }
+  for(const [id,color] of [["heal","#69ffc5"],["level","#ffd269"],["revive","#fff6be"]]){
+    const q=cueAge(id);
+    if(q>=1)continue;
+    c.globalAlpha=sin(q*PI);
+    c.save();c.translate(0,-105*q);c.scale(1,.21);
+    seal(c,0,0,41+q*12,q*2,color);
+    c.restore();
+    for(let i=0;i<12;i++){
+      const a=i*2.4;
+      const u=sin(a)*46, v=-q*120+cos(a)*14;
+      stroke(c,color,1.5,u,v,u,v-6);
+      stroke(c,color,1.5,u-3,v-3,u+3,v-3);
+    }
+  }
+  c.restore();
 
   if(shieldDuration<=0)return;
   c.save();c.translate(x,242-lift);

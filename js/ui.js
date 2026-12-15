@@ -53,7 +53,7 @@ import {
   BOSS_ROSTER,
   AFFIXES,
 } from './data.js';
-import { initAudio, setMuted, isMuted, sfx } from './audio.js';
+import { initAudio, setMuted, isMuted, volume, setVolume, sfx } from './audio.js';
 import {
   HERO_SKILLS,
   HERO_SKILL_MAP,
@@ -716,7 +716,25 @@ function buildPanel(panel) {
     'hint',
     '进度每 5 秒自动保存到浏览器本地；导出的存档文本可备份到别处，导入会覆盖当前进度。',
   );
-  setSec.append(muteLabel, stayLabel, R.btnExport, R.btnImport, R.btnReset, setHint);
+  setSec.appendChild(muteLabel);
+  for (const [id, title, sound] of [['battle','战斗','hit'],['party','伙伴','heal'],['rewards','奖励与界面','coin']]) {
+    const row = el('label','mix-row');
+    const slider = el('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '100';
+    slider.value = String(volume(id));
+    slider.setAttribute('aria-label', title + '音量');
+    const value = el('span','num',slider.value+'%');
+    slider.addEventListener('input', () => {
+      setVolume(id, Number(slider.value));
+      value.textContent = slider.value+'%';
+    });
+    slider.addEventListener('change', () => sfx[sound]());
+    row.append(el('span','',title),slider,value);
+    setSec.appendChild(row);
+  }
+  setSec.append(stayLabel, R.btnExport, R.btnImport, R.btnReset, setHint);
   paneCodex.append(chrSec, R.btnIntro, setSec);
   R.paneCodex = paneCodex;
 
