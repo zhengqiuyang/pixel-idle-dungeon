@@ -207,7 +207,14 @@ function guard(fn) {
   };
 }
 
+function awaken(t) {
+  beep("triangle", 96, 42, t, .8, .23);
+  noise(t+.23, .46, .12, "lowpass", 3200, 150);
+  [330,494,659,988].forEach((f,i)=>beep("sine", f*.95, f, t+i*.07, .81, .07));
+}
+
 export const sfx = {
+  awaken: guard(awaken),
   hit: guard(hit),
   crit: guard(crit),
   kill: guard(kill),

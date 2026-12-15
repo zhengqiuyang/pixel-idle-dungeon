@@ -55,6 +55,10 @@ import { COMPANIONS, companionUpgradeCost, syncHeroSkillUnlocks } from "./skills
 import { RELICS, rollRelicChoices } from "./relics.js";
 import { EVENTS, MILESTONE_TEXTS } from "./narrative.js";
 import { initAssets, getBg, getSprite, drawAssetSprite } from "./assets.js";
+import { knight } from "./knight.js";
+import { landscape } from "./landscape.js";
+import { cue, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
+import { mountGuard } from "./guard.js";
 import * as combat from "./combat.js";
 
 // ---- 特效模块（pixelfx 速查 mapping，路径规则 fx/分类/名称.js）----
@@ -160,8 +164,15 @@ const DEBUG_PARTY = [
 // 特效实例管理：一次性 done() 后移除；循环特效用 transient 秒后 stop() 渐出。
 // stage "back" = 角色之前（火把氛围），"front" = 角色之上（战斗表现）。
 // ---------------------------------------------------------------------------
+const classic = new URLSearchParams(location.search).has("classic");
 const fxs = [];
 function spawnFx(mod, opts, opts2 = {}) {
+  if (!classic) {
+    if (mod === divineShield) return shield(opts2.transient || .45);
+    if (mod === damageNumber || mod === critNumber) {
+      return number(opts.text, opts.palette?.[5] || "#fff1d2", mod === critNumber, opts.text.startsWith("+"));
+    }
+  }
   const fx = createFx(mod, opts);
   fxs.push({ fx, stage: opts2.stage || "front", transient: opts2.transient ?? null, age: 0 });
   return fx;
@@ -695,17 +706,42 @@ const PAL_LIGHTNING = ["#040a1a", "#0a1c4a", "#122a8a", "#1e46c7", "#2a6ef2", "#
 const PAL_REFLECT = ["#08140a", "#123c16", "#1f6a20", "#2f9c2c", "#52cf42", "#8cf07a", "#ccffb8", "#f2ffe8"];
 const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88a", "#a6ffbe", "#eafff0"];
 
+
+let guardUI;
 function handleEvent(type, p) {
+  if (type === "hit" || type === "crit") cue("slash");
+  if (type === "crit") cue("crit");
+  if (type === "bossSpawn") cue("boss");
+  if (type === "skillCast") cue(p.skillId);
+  if (type === "companionSkill") cue(p.id);
+  if (type === "counter" && p.surge) {
+    cue("sun");
+    sfx.awaken();
+  }
   switch (type) {
+    case "early":
+      guardUI?.flash("过早 · 等下一击", "miss");
+      break;
+    case "counter":
+      if (p.exposed) addLog("击破首领破绽！追加首领生命上限 5% 的伤害。");
+      guardUI?.flash(p.exposed ? "破绽击破" : p.surge ? "初火觉醒" : p.mend ? "回春反击" : "完美反击", "win");
+      spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 18, seed: 7 });
+      spawnFx(divineShield, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: 0.45 });
+      if (p.surge) {
+        spawnFx(rageFx, { x: combat.HERO_X, y: combat.GROUND_Y, actor: stockActor(2) }, { transient: 8 });
+        sfx.boss();
+        addLog("初火觉醒！接下来 8 秒，勇者普攻倍率翻倍。");
+      } else sfx.respawn();
+      break;
     case "hit": // 普通攻击：挥剑 + 打击火花 + 伤害数字
-      spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
+      if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
       spawnFx(hitSpark, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 20, aim: 0.1 });
       spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}` });
       sfx.hit();
       break;
 
     case "crit": // 暴击：挥剑 + 星芒暴击 + 暴击数字 + 微震
-      spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
+      if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
       spawnFx(critHit, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 26, aim: 0.12 });
       spawnFx(critNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `${p.dmg}!`, label: "CRIT" });
       sfx.crit();
@@ -1598,6 +1634,7 @@ function drawHdBackground(nowSec, dx, dy) {
 // ---------------------------------------------------------------------------
 // 渲染与主循环
 // ---------------------------------------------------------------------------
+
 function render() {
   const nowSec = performance.now() / 1000;
   let dx = 0, dy = 0;
@@ -1609,8 +1646,13 @@ function render() {
   ctx.fillStyle = themeObj ? themeObj.bg : BG_CSS;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  const hdBg = drawHdBackground(nowSec, dx, dy);
-  if (!hdBg) {
+  const hdBg = !classic;
+  const fire = combat.guardState().blaze;
+  if (hdBg) {
+    const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
+    landscape(ctx, nowSec, travel, debugScene?.floor || state.floor, dx, dy, combat.view.bossTimeLeft > 0);
+  } else drawHdBackground(nowSec, dx, dy);
+  if (!hdBg && !getBg()) {
     // 兜底：原版像素瓷砖背景 + back 火把特效（2x 放大）
     frameBuf.color.set(curBgFrame.color);
     frameBuf.light.fill(0);
@@ -1622,12 +1664,23 @@ function render() {
   }
 
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
+  behind(ctx,nowSec,fire);
   let usedFallback = false;
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
 
   const drawEntity = (key, spriteId, x, y, opts = {}) => {
+    if (key === "hero" && hdBg) {
+      const position = knight(ctx,x*SCALE+dx,y*SCALE+dy,nowSec,opts.anim,opts.flash,opts.alpha,fire,scrolling);
+      ward(ctx,position,nowSec);
+      return;
+    }
     const png = getSprite(key);
+    if (png && hdBg && ["kai","vera","irene"].includes(key)) {
+      drawGroundShadow(x*SCALE+dx+(key==="kai"?193*(opts.act||0):0), y*SCALE+dy, png.w*.74);
+      companion(ctx,key,png,x*SCALE+dx,y*SCALE+dy,nowSec,opts.act||0,opts.alpha);
+      return;
+    }
     if (png) {
       drawGroundShadow(x * SCALE + dx, y * SCALE + dy, png.w * 0.72);
       drawAssetSprite(ctx, png, x * SCALE + dx, y * SCALE + dy, opts);
@@ -1653,7 +1706,10 @@ function render() {
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
-      drawEntity(mv.sprite, mv.sprite, mv.x, mv.y - enterHop, {
+      const windup = Math.max(0,(combat.guardState().progress-.65)/.35);
+      const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
+      drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + (mv.flash>0?3:0), mv.y - enterHop - fly, {
+        tilt: windup*.1,
         alpha: mv.alpha,
         flash: mv.flash,
         scaleY: 1 + breath,
@@ -1668,6 +1724,7 @@ function render() {
       const prog = acting && c.anim.dur > 0 ? Math.sin((1 - c.anim.t / c.anim.dur) * Math.PI) : 0;
       const breath = Math.sin(c.clock * 3.8) * 0.02;
       drawEntity(c.id, companionSpriteId(c), c.x + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
+        act: prog,
         alpha: c.alpha ?? 1,
         scaleY: 1 + breath,
         tilt: acting && c.id === "kai" ? prog * 0.08 : 0,
@@ -1688,7 +1745,8 @@ function render() {
       hTilt = -0.08;
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
-    drawEntity("hero", heroId, hv.x + hDx, hv.y + hDy, {
+    drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
+      anim: hAnim,
       alpha: hv.alpha,
       flash: hv.flash,
       scaleY: 1 + hBreath,
@@ -1712,7 +1770,11 @@ function render() {
   composite(fxFrame, fxImgData.data, null, 1);
   fxCtx.putImageData(fxImgData, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  ctx.save();
+  if (!classic) ctx.globalAlpha = .68;
   ctx.drawImage(fxCanvas, dx, dy, VIEW_W, VIEW_H);
+  ctx.restore();
+  foreground(ctx,fire);
 
   // ⑥ 换层雾色过渡：整屏向主题 fogColor 的正弦薄雾（0.5s，中段最浓）
   if (sweepT > 0) {
@@ -1723,6 +1785,7 @@ function render() {
   }
 }
 
+if (!debugScene) guardUI = mountGuard(state);
 let last = performance.now();
 let saveAcc = 0;
 let uiAcc = 0;
@@ -1733,6 +1796,7 @@ function tick(now) {
 
   if (!debugScene) {
     combat.update(dt);
+    guardUI?.update();
     // 怪物生成瞬间（phase 进入 enter）→ 行军视差
     if (combat.view.phase === "enter" && prevPhase !== "enter") triggerScroll();
     prevPhase = combat.view.phase;
@@ -1756,6 +1820,7 @@ function tick(now) {
   }
   if (sweepT > 0) sweepT = Math.max(0, sweepT - dt);
 
+  advanceCues(dt);
   updateFx(dt);
   if (shakeT > 0) shakeT -= dt;
 

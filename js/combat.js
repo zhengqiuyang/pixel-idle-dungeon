@@ -731,6 +731,7 @@ function tickDots(dt) {
 // 精英由 data.monsterFor 统一产出（isElite/tags/hp×2/gold×3），此处只消费。
 // ---------------------------------------------------------------------------
 function spawnMonster() {
+  attempted = false;
   const idx = Math.max(0, Math.min(BALANCE.MONSTERS_PER_FLOOR - 1, Math.floor(S.killsOnFloor) || 0));
   const data = monsterFor(S.floor, idx);
 
@@ -930,6 +931,7 @@ function bossFail() {
 // 英雄阵亡：当前怪物血量回满，3 秒后满血复活
 // ---------------------------------------------------------------------------
 function heroDown() {
+  sparks = blaze = 0;
   S.hero.hpNow = 0;
   heroPoisonT = 0;
   heroPoisonAcc = 0;
@@ -1031,10 +1033,56 @@ function heroStrike(mult, source, opts = {}) {
 function heroAttack() {
   if (!monster || phase !== "fight") return;
   setHeroAnim("atk", HERO_SWING_TIME);
-  heroStrike(1, "attack", {});
+  heroStrike(blaze > 0 ? 2 : 1, "attack", {});
+}
+
+// Only one attempt per enemy swing. Charge survives target changes.
+const GUARD_WINDOW = 0.4;
+let swing = 0;
+let attempted = false, sparks = 0, blaze = 0;
+
+export function guardState() {
+  const active = phase === "fight" && monster?.hpNow > 0;
+  const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
+  return {
+    active, attempted, sparks, blaze,
+    exposed: active && monster.data.isBoss && swing % 3 === 2,
+    ready: active && !attempted && monTimer <= GUARD_WINDOW,
+    progress: active ? 1 - monTimer / interval : 0,
+    threshold: 1 - GUARD_WINDOW / interval,
+  };
+}
+
+export function counter(style) {
+  const g = guardState();
+  if (!g.active || attempted) return;
+  attempted = true;
+  if (!g.ready) {
+    emit("early", {});
+    return;
+  }
+  monTimer = BALANCE.MONSTER_ATTACK_INTERVAL;
+  attempted = false;
+  swing++;
+  const surge = ++sparks === 3;
+  if (surge) {
+    sparks = 0;
+    blaze = 8;
+  }
+  const mend = style === "mend";
+  if (mend) healHero(Math.ceil(S.hero.maxHp * 0.06), collectMods());
+  setHeroAnim("atk", HERO_SWING_TIME);
+  emit("counter", { surge, mend, exposed: g.exposed });
+  heroStrike(mend ? 1 : 2.2, "attack");
+  // A boss opens its guard every third swing. Never hit a replacement target.
+  if (g.exposed && phase === "fight") {
+    dealToMonster(Math.ceil(monster.maxHp * 0.05), "attack", "lightning");
+  }
 }
 
 function monsterAttack() {
+  swing++;
+  attempted = false;
   if (!monster || phase !== "fight") return;
   const m = monster.data;
   const mods = collectMods();
@@ -1294,6 +1342,8 @@ export function init(state, h) {
   hooks = h || null;
   phase = "idle";
   monster = null;
+  attempted = false;
+  sparks = blaze = 0;
   heroTimer = monTimer = phaseTimer = bossTimer = 0;
   heroClock = monClock = nowT = 0;
   heroAnim.name = "idle";
@@ -1364,6 +1414,7 @@ export function update(dt) {
 
   // ---- 墙钟与计时 ----
   nowT += dt;
+  blaze = Math.max(0, blaze - dt);
   for (let i = heroBuffs.length - 1; i >= 0; i--) {
     heroBuffs[i].t -= dt;
     if (heroBuffs[i].t <= 0) heroBuffs.splice(i, 1);
@@ -1427,6 +1478,8 @@ export function update(dt) {
       view.monster.x -= WALK_SPEED * dt;
       if (view.monster.x <= MONSTER_X) {
         view.monster.x = MONSTER_X;
+        swing = 0;
+        attempted = false;
         phase = "fight";
         heroTimer = 0.3;
         monTimer = BALANCE.MONSTER_ATTACK_INTERVAL;

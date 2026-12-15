@@ -1,0 +1,76 @@
+body {background:radial-gradient(ellipse at 40% 20%,#271d2c, #0c0a14 78%);padding:8px}
+#app {gap:8px;max-width: min(1280px,calc(150vh + 70px))}
+.topbar {padding:5px 10px;align-items:center}
+.brand {display:flex;align-items:center;gap:10px;padding:0 18px 0 4px;color:#ffe4a7;font-size:21px;letter-spacing:4px;text-shadow:0 2px #8a3f26}
+.brand small {display:block;font: bold 10px monospace;letter-spacing:3px;color:#fa9552;text-shadow:none}
+.tb-hero {display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:12px}
+.tb-hero .bar {max-width:none}
+.stage {flex-direction:column;flex:1 1 0;padding:6px}
+.stage-frame {max-width:none}
+.hud-dps-head {font-size:clamp(10px,1.7cqw,16px);white-space:nowrap}
+.hud-dps {width:clamp(90px,21cqw,145px)}
+.hud-mon-name {font-size:clamp(13px,2.7cqw,24px)}
+.hud-hp {height:clamp(12px,2.6cqw,23px)}
+.hud-hp-text {font-size:clamp(10px,1.7cqw,15px)}
+#hud-route {position:absolute;bottom:3%;left:2%;font-size:clamp(10px,1.6cqw,15px);color:#f3c68d;text-shadow:1px 2px 2px black;pointer-events:none}
+#verdict {position:absolute;top:39%;width:100%;text-align:center;opacity:0;pointer-events:none;font-size:3.6cqw;font-weight:900;letter-spacing:.15em;color:#fff2aa;text-shadow:0 3px #721b09,0 0 14px #ff812b;z-index:4}
+#verdict.miss {color:#ffd9da;font-size:2.6cqw;text-shadow:0 2px #321421}
+#guard {width:100%;display:flex;align-items:center;gap:16px;background:linear-gradient(#251d32,#171322);padding:8px;border-top:2px solid #51405c}
+#guard button {font: bold 15px system-ui;color:#ffe7c3;background:#352941;box-shadow:inset 0 0 0 1px #64516d,0 3px #080611;border:1px solid #090811;cursor:pointer;height:48px;width:135px;touch-action:manipulation}
+#guard small {display:block;font:11px system-ui;color:#c6b5d7}
+#guard button:active {transform:translateY(2px)}
+#guard #parry {background:linear-gradient(#964228,#632121);box-shadow:inset 0 0 0 1px #de7541,0 3px #080611}
+#guard.ready #parry {background:#ffcc5a;color:#321204;box-shadow:0 0 16px #f7813380,inset 0 0 0 2px #fff2a8}
+#guard.spent #parry {filter:grayscale(1)}
+kbd {font:11px system-ui;border:1px solid currentColor;padding:2px 4px;margin-left:4px}
+.meter {flex:1}
+.legend {display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+#charge,.ready #cue {color:#ffcd66}
+.track {height:13px;background:repeating-linear-gradient(90deg,#463951 0 9px,#282134 9px 10px);position:relative;box-shadow:0 0 0 2px #0a0710}
+.track i {position:absolute;inset:0 0 0 var(--edge);background:repeating-linear-gradient(120deg,#cb7927 0 6px,#edab42 6px 10px)}
+.track b {position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;background:white;box-shadow:0 0 6px #fc9}
+.log-area {display:flex;align-items:center;gap:18px;padding:4px 12px}
+.log-list {height:55px;flex:1}
+.log-title {margin:0}
+@media(min-width:861px){
+  .panel {contain:size;flex-basis:clamp(310px,26vw,340px);padding:8px}
+  .pane {scrollbar-width:thin;scrollbar-color:#685780 #171323}
+}
+@media(max-width:1050px){
+ .brand {font-size:16px;padding-right:5px;gap:4px}
+ .tb-box {min-width:80px;padding:2px 7px}
+ #guard {gap:8px}
+ #guard button {width:105px}
+ .legend {font-size:12px}
+}
+@media(max-width:860px){
+ #app {max-width:none}
+ .stage {flex:auto}
+ .tb-box.tb-hero {flex-basis:100%}
+ .brand {display:none}
+ .topbar {justify-content:space-between;padding:4px}
+ .log-area {order:0}
+}
+@media(max-width:600px){
+ body {padding:3px}
+ .tb-floorname {font-size:12px}
+ .tb-box {gap:2px;padding:2px 4px;min-width:0}
+ .tb-sub {font-size:10px}
+ .tb-cap {display:none}
+ .tb-hero {column-gap:8px}
+ #guard {padding:5px 3px;gap:6px}
+ #guard button {width:78px;font-size:12px}
+ #guard #parry {width:60px}
+ #guard small {font-size:9px}
+ kbd {display:none}
+ .legend {font-size:10px;flex-direction:column;line-height:1.3}
+ #hud-route {width:33%;font-size:9px}
+ .log-title {display:none}
+ .stage {padding:3px}
+ .hud-dps-head {padding:2px;gap:1px}
+}
+.guard-tip {margin:0;padding:10px 14px;color:#ffdda0;background:#17111e;border-left:3px solid #e58b3c;line-height:1.8}
+#signal {position:absolute;left:72%;top:43%;transform:translateX(-50%);font:bold 2.5cqw system-ui;background:#2e1415;color:#ffdd83;box-shadow:0 0 10px #ff962e;border:1px solid;padding:0 .5em;pointer-events:none}
+#signal::after {content:"";position:absolute;top:100%;left:calc(50% - 5px);border:5px solid transparent;border-top-color:#ffdd83}
+#guard.exposed .track i {background:linear-gradient(90deg,#ff8334,#ffe985)}
+#guard.exposed #cue {color:#ffb871}

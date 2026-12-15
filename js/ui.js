@@ -1895,6 +1895,7 @@ function openIntroModal() {
     wrap.appendChild(p);
   });
   const row = el('div', 'modal-btns');
+  wrap.appendChild(el('p', 'guard-tip', '小队会自动战斗。指针进入金区时，按空格或点「反击」挡下攻击。成功三次，勇者普攻倍率翻倍 8 秒。'));
   const ok = el('button', 'btn btn-primary', '火把在手，继续走下去');
   ok.type = 'button';
   ok.addEventListener('click', () => {

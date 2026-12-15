@@ -1,0 +1,61 @@
+import { guardState, counter } from "./combat.js";
+import { BALANCE, monsterFor } from "./data.js";
+
+export function mountGuard(state) {
+  const byId = id => document.getElementById(id);
+  const panel = byId("guard"), stance = byId("stance"), button = byId("parry");
+  const cue = byId("cue"), charge = byId("charge"), verdict = byId("verdict");
+  const signal = document.createElement("div");
+  signal.id = "signal";
+  byId("stage-frame").appendChild(signal);
+  const route = byId("hud-route"), needle = panel.querySelector(".track b");
+  const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  let mend = false, floor;
+  function renderStance() {
+    stance.innerHTML = mend ? "✚ 回春 ⇄<small>1 倍反击 · 回血 6%</small>" : "⚔ 破势 ⇄<small>2.2 倍反击</small>";
+    stance.title = "点击切换架势。反击成功可免疫本次攻击，三次后普攻倍率翻倍 8 秒。";
+  }
+  renderStance();
+  stance.onclick = () => { mend = !mend; renderStance(); };
+  const strike = () => {
+    if (byId("modal-overlay").classList.contains("hidden")) counter(mend ? "mend" : "strike");
+  };
+  button.onclick = strike;
+  document.addEventListener("keydown", e => {
+    if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey ||
+        e.target.matches("input,textarea,select,[contenteditable]") ||
+        !byId("modal-overlay").classList.contains("hidden")) return;
+    if (e.target.matches("button:focus-visible") && e.target !== button) return;
+    e.preventDefault();
+    if (!e.repeat) strike();
+  });
+  panel.style.setProperty("--edge", guardState().threshold * 100 + "%");
+  return {
+    update() {
+      const g = guardState();
+      if (floor !== state.floor) {
+        floor = state.floor;
+        const boss = Math.ceil(floor / BALANCE.BOSS_EVERY) * BALANCE.BOSS_EVERY;
+        route.textContent = "♛  " + monsterFor(boss, 0).name + " · " +
+          (boss === floor ? "首领战" : "距首领 " + (boss - floor) + " 层");
+      }
+      needle.style.left = g.progress * 100 + "%";
+      panel.classList.toggle("ready", g.ready);
+      panel.classList.toggle("spent", !!g.attempted);
+      signal.hidden = !g.ready && !(g.exposed && !g.attempted);
+      text(signal, g.exposed ? (g.ready ? "破绽！" : "即将露出破绽") : "！");
+      panel.classList.toggle("exposed", !!g.exposed);
+      text(cue, !g.active ? "自动远征中" : g.attempted ? "本次已失手" :
+        g.exposed ? (g.ready ? "破绽！立即反击" : "破绽 · 额外削血 5%") : g.ready ? "现在反击！" : "指针进金区时反击");
+      text(charge, (g.blaze ? "普攻×2 " + Math.ceil(g.blaze) + "s " : "觉醒 ") +
+        "◆".repeat(g.sparks) + "◇".repeat(3 - g.sparks));
+    },
+    flash(label, kind) {
+      verdict.textContent = label;
+      verdict.className = kind;
+      verdict.getAnimations().forEach(a => a.cancel());
+      verdict.animate([{opacity:1,transform:"translateY(6px)"},{opacity:1,offset:.55},
+        {opacity:0,transform:"translateY(-18px)"}], 740);
+    },
+  };
+}
