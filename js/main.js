@@ -45,7 +45,8 @@ import { drawSprite } from "./sprites.js";
 import { BALANCE, floorName, RARITY_NAMES, SLOT_NAMES, UPGRADES, rollItem } from "./data.js";
 import { themeForFloor } from "./themes.js";
 import { queueHit, advanceHits, drawHits, recoil, clearHits } from "./impact.js";
-import { initAudio, setMuted, sfx, soundContact } from "./audio.js";
+import { stageEvent, resetStage, pausedFrame, camera, ritual, special, stageHUD } from "./stage.js";
+import { updateMusic, initAudio, setMuted, sfx, soundContact } from "./audio.js";
 import { initUI, refreshUI, addLog, showOfflineModal, showIntroModal } from "./ui.js";
 import {
   newGame, loadGame, saveGame, exportSaveString, importSaveString,
@@ -700,6 +701,13 @@ const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88
 let guardUI;
 let enemyRush=0;
 function handleEvent(type, p) {
+  stageEvent(type,p);
+  if(type==="enemyStrike") enemyRush=.25;
+  if(type==="ascend" || type==="bossArt"){
+    sfx.omen();
+    addLog(type==="ascend" ? p.name+" 进入狂暴阶段，下一招 · "+p.move : "首领施放 · "+p.move);
+  }
+  if(type==="kill" && p.monster.isBoss)addLog("首领战 "+p.seconds.toFixed(1)+" 秒 · 最高 "+p.peak+" 连击 · 打断 "+p.breaks+" 次");
   if (p.source && p.dmg > 0) queueHit(type,p);
   if (type === "hit" || type === "crit") cue("slash");
   if (type === "bossSpawn") cue("boss");
@@ -717,7 +725,7 @@ function handleEvent(type, p) {
     case "counter":
       cue("parry");
       sfx.parry();
-      if (p.exposed) addLog("击破首领破绽！追加首领生命上限 5% 的伤害。");
+      if (p.exposed) addLog("打断首领招式！追加首领生命上限 5% 的伤害。");
       guardUI?.flash(p.exposed ? "破绽击破" : p.surge ? "初火觉醒" : p.mend ? "回春反击" : "完美反击", "win");
       spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 18, seed: 7 });
       shield(0.45);
@@ -808,7 +816,7 @@ function handleEvent(type, p) {
     case "heroHurt":
       cue("incoming");
       sfx.hurt();
-      enemyRush=.25;
+
       break; // 受击表现由 combat 的 hero_hurt 帧 + 闪白负责
 
     case "poison": // 毒蘑菇攻击时的毒雾（loop，1.2s 后渐出）
@@ -1089,7 +1097,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
-    resetCues(); clearHits();
+    resetCues(); clearHits(); resetStage();
     combat.init(state, hooks); // 战斗运行时按新档重开
     saveGame(state);
     refreshUI();
@@ -1101,7 +1109,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
-    resetCues(); clearHits();
+    resetCues(); clearHits(); resetStage();
     combat.init(state, hooks);
     saveGame(state);
     refreshUI();
@@ -1335,7 +1343,7 @@ const actions = {
         state.floor = Math.max(1, Math.floor(Number(state.floor) || 1)) + step;
         state.killsOnFloor = 0;
         state.bestFloor = Math.max(state.bestFloor || 1, state.floor);
-        resetCues(); clearHits();
+        resetCues(); clearHits(); resetStage();
         combat.init(state, hooks);
         sfx.levelup();
         outcome = `跃迁至第 ${state.floor} 层 · ${floorName(state.floor)}`;
@@ -1371,7 +1379,7 @@ const actions = {
       `第 ${sum.prestigeCount} 次凯旋：自第 ${sum.prevFloor} 层携回 ${sum.embersGained} 灵魂余烬（保留 ${sum.keptItems} 件装备）`,
     );
     syncHeroSkillUnlocks(state);
-    resetCues(); clearHits();
+    resetCues(); clearHits(); resetStage();
     combat.init(state, hooks);
     themedFloor = state.floor;
     applyTheme(themeForFloor(state.floor), true);
@@ -1593,6 +1601,8 @@ function drawHdBackground(nowSec, dx, dy) {
 // ---------------------------------------------------------------------------
 
 function render() {
+  if (pausedFrame()) return;
+  camera(ctx);
   const nowSec = performance.now() / 1000;
   let dx = 0, dy = 0;
   if (shakeT > 0) {
@@ -1607,7 +1617,8 @@ function render() {
   dx += Math.round(kick * 4);
   dy -= Math.round(kick * 2);
   const hdBg = !classic;
-  const { blaze: fire, progress, warcry } = combat.guardState();
+  const g=combat.guardState();
+  const { blaze: fire, progress, warcry } = g;
   const heroOffset = debugScene || combat.view.companions?.length ? 34 : 0;
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
@@ -1633,12 +1644,14 @@ function render() {
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
 
+  let mouth;
   const drawEntity = (key, spriteId, x, y, opts = {}) => {
     if (hdBg) {
       const positionX = x*SCALE + dx + (key === "hero" ? heroOffset : 0);
       const at = actor(ctx,key,positionX,y*SCALE+dy,nowSec,opts,fire,progress,cueAge("parry"));
       if (at !== null) {
-        if (key === "hero") ward(ctx,at.x,nowSec,at.lift,warcry || fire);
+        if (key.startsWith("dragon")) mouth=at.mouth;
+        if (key === "hero" && !opts.down) ward(ctx,at.x,nowSec,at.lift,warcry || fire);
         return;
       }
     }
@@ -1675,6 +1688,7 @@ function render() {
     }
   } else {
     // ② 怪物（PNG 走入跳跃 + 受击闪白，无 PNG 时回退 sprites.js）
+    if(hdBg)ritual(ctx,g,nowSec);
     const mv = combat.view.monster;
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
@@ -1682,7 +1696,9 @@ function render() {
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
       drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
-        leap: Math.sin(Math.PI * (enemyRush/.25)**2),
+        breathing:cueAge("art")<.67,
+        flight: g.enemy==="dragon" ? 50*(g.exposed?progress:Math.max(0,1-cueAge("art")/.68)) : 0,
+        leap: Math.sin(Math.PI * (enemyRush/.25)**2)*(g.enemy==="goblinKing" && cueAge("art")<.26 && g.enraged?1.62:1),
         tilt: windup*.1,
         alpha: mv.alpha,
         flash: kick > .28 ? kick : 0,
@@ -1698,7 +1714,7 @@ function render() {
       const prog = acting && c.anim.dur > 0 ? Math.sin((1 - c.anim.t / c.anim.dur) * Math.PI) : 0;
       const breath = Math.sin(c.clock * 3.8) * 0.02;
       drawEntity(c.id, companionSpriteId(c), c.x + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
-        act: prog,
+        act: prog,actionPhase:acting ? 1-c.anim.t/c.anim.dur : 0,
         alpha: c.alpha ?? 1,
         scaleY: 1 + breath,
         tilt: acting && c.id === "kai" ? prog * 0.08 : 0,
@@ -1720,7 +1736,8 @@ function render() {
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
     drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
-      anim: hAnim,
+      anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
+      kneel:cueAge("down")<.42,cast:Math.min(cueAge("shield"),cueAge("warcry"))<.42,
       alpha: hv.alpha,
       flash: hv.flash,
       scaleY: 1 + hBreath,
@@ -1749,7 +1766,10 @@ function render() {
   ctx.drawImage(fxCanvas, dx, dy, VIEW_W, VIEW_H);
   ctx.restore();
   foreground(ctx,fire);
+  special(ctx,220+heroOffset,mouth);
+  ctx.restore();
   drawHits(ctx);
+  stageHUD(ctx,g);
 
   // ⑥ 换层雾色过渡：整屏向主题 fogColor 的正弦薄雾（0.5s，中段最浓）
   if (sweepT > 0) {
@@ -1771,6 +1791,7 @@ function tick(now) {
 
   if (!debugScene) {
     combat.update(dt);
+    updateMusic(combat.guardState());
     guardUI?.update();
     // 怪物生成瞬间（phase 进入 enter）→ 行军视差
     if (combat.view.phase === "enter" && prevPhase !== "enter") triggerScroll();
@@ -1799,7 +1820,8 @@ function tick(now) {
   advanceCues(dt);
   advanceHits(dt,hit=>{
     soundContact(hit);
-    if(hit.crit && !hit.party)cue("crit");
+    if(hit.finisher){cue("finish");sfx.finish()}
+    else if(hit.crit && !hit.party)cue("crit");
   });
   updateFx(dt);
   if (shakeT > 0) shakeT -= dt;

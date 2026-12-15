@@ -526,16 +526,34 @@ function dpsWindow() {
 // 闪白、DPS 分桶、事件上抛、击杀检查一处收口
 // ---------------------------------------------------------------------------
 function dealToMonster(dmg, source, evt, extra) {
-  if (phase !== "fight" || !monster) return false;
-  const v = Math.max(0, Math.round(Number(dmg) || 0));
-  if (v <= 0) return false;
+  if (phase !== "fight" || !monster) return 0;
+  let v = Math.max(0, Math.round(Number(dmg) || 0));
+  if (v <= 0) return 0;
+  let finisher = false;
+  if (evt === "hit" || evt === "crit" || source === "companion") {
+    chainTime = 2.4;
+    chain++;
+    monster.peak = Math.max(chain, monster.peak);
+    finisher = chain % 10 === 0;
+    if (finisher) v += Math.ceil(S.hero.atk * 2.4);
+    if (monster.minions > 0) {
+      monster.minions = finisher ? 0 : monster.minions - 1;
+      if (!finisher) v = Math.ceil(v * .7);
+    }
+  }
   monster.hpNow -= v;
+  if (monster.data.isBoss && !monster.enraged && monster.hpNow > 0 && monster.hpNow <= monster.maxHp / 2) {
+    // Once the warning is on screen, finish that move before changing the pattern.
+    monster.lockFirst = swing % 3 === 2;
+    monster.enraged = true;
+    emit("ascend", { name: monster.data.name, move: bossArt() });
+  }
   view.monster.flash = FLASH_TIME;
   pushDps(v, source);
   const dead = monster.hpNow <= 0;
-  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, ...(extra || {}) });
+  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, finisher, ...(extra || {}) });
   if (dead) onKill();
-  return dead;
+  return v;
 }
 
 /** 治疗入英雄（含羁绊「不灭微火」溢出转护盾）；heal 来源统一上抛 lifesteal 飘字 */
@@ -739,7 +757,7 @@ function spawnMonster() {
   const tags = Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string" && t) : [];
   if (data.id === "mushroom" && !tags.includes("剧毒")) tags.push("剧毒");
   if (Number(data.def) >= HIGH_ARMOR_DEF && !tags.includes("高甲")) tags.push("高甲");
-  monster = { data, hpNow: data.hp, maxHp: Math.max(1, Number(data.hp) || 1), index: idx, tags, elite: !!data.isElite };
+  monster = { ...encounter(), data, hpNow: data.hp, maxHp: Math.max(1, Number(data.hp) || 1), index: idx, tags, elite: !!data.isElite };
 
   // 新怪入场：减益/DoT 清空（不跨怪继承）；cheatDeath 免死次数按场重置
   refreshHooks();
@@ -860,7 +878,7 @@ function onKill() {
   S.hero.hpNow = S.hero.maxHp;
 
   // 事件（先 kill 后 gold/drop，日志顺序自然；kill.gold 为实际入账供日志取数）
-  emit("kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain });
+  emit("kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain, peak: monster.peak, breaks: monster.breaks, seconds: BALANCE.BOSS_TIME_LIMIT - bossTimer });
   emit("gold", { amount: goldGain, from: goldBefore });
   if (item) emit("drop", { item });
 
@@ -919,6 +937,7 @@ function onKill() {
 // Boss 超时：退回上一层重刷
 // ---------------------------------------------------------------------------
 function bossFail() {
+  resetChain();
   emit("bossFail", { x: MONSTER_X, y: GROUND_Y });
   S.floor = Math.max(1, S.floor - 1);
   S.killsOnFloor = 0;
@@ -931,6 +950,11 @@ function bossFail() {
 // 英雄阵亡：当前怪物血量回满，3 秒后满血复活
 // ---------------------------------------------------------------------------
 function heroDown() {
+  resetChain();
+  swing = 0;
+  attempted = false;
+  Object.assign(monster, encounter());
+  emit("down", {});
   sparks = blaze = 0;
   S.hero.hpNow = 0;
   heroPoisonT = 0;
@@ -1016,7 +1040,7 @@ function heroStrike(mult, source, opts = {}) {
   if (ex && monster.maxHp > 0 && monster.hpNow / monster.maxHp <= ex.threshold) {
     dmg = Math.max(1, Math.round(dmg * (1 + ex.bonus)));
   }
-  dealToMonster(dmg, source, r.crit ? "crit" : "hit", { skillId: opts.skillId, counter: opts.counter });
+  dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { skillId: opts.skillId, counter: opts.counter });
   // 命中/暴击 hook（击杀后不再追加：DoT 与 proc 对尸体无意义）
   if (phase === "fight") {
     onStrikeHooks(dmg, mods);
@@ -1039,12 +1063,30 @@ function heroAttack() {
 // Only one attempt per enemy swing. Charge survives target changes.
 const GUARD_WINDOW = 0.4;
 let swing = 0;
+let chain = 0, chainTime = 0;
+const arts = {
+  goblinKing: ["王庭征召","狂王冲锋"],
+  boneLord: ["亡者行军","灵魂虹吸"],
+  golem: ["地脉崩裂","熔岩喷涌"],
+  dragon: ["焚天吐息","陨星雨"],
+};
+function encounter() {
+  return { lockFirst:false, enraged:false, minions:0, pulses:0, delay:0, peak:0, breaks:0 };
+}
+function resetChain() { chain = chainTime = 0; }
+function bossArt() {
+  const moves = arts[monster.data.id];
+  return moves?.[monster.enraged ? 1 : 0];
+}
 let attempted = false, sparks = 0, blaze = 0;
 
 export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
+    chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
+    enraged: monster?.enraged, minions: active ? monster.minions : 0,
+    enemy: monster?.data.id, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
     active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
     exposed: active && monster.data.isBoss && swing % 3 === 2,
     ready: active && !attempted && monTimer <= GUARD_WINDOW,
@@ -1064,6 +1106,11 @@ export function counter(style) {
   monTimer = BALANCE.MONSTER_ATTACK_INTERVAL;
   attempted = false;
   swing++;
+  if (g.exposed) {
+    monster.lockFirst = false;
+    monster.breaks++;
+    monster.minions = monster.pulses = 0;
+  }
   const surge = ++sparks === 3;
   if (surge) {
     sparks = 0;
@@ -1081,6 +1128,7 @@ export function counter(style) {
 }
 
 function monsterAttack() {
+  const special = monster.data.isBoss && swing % 3 === 2;
   swing++;
   attempted = false;
   if (!monster || phase !== "fight") return;
@@ -1089,7 +1137,31 @@ function monsterAttack() {
   const r = rollDamage(m.atk, S.hero.def, 0); // 怪物不暴击
   // 羁绊「圣光庇护」：全队受伤减免（封顶 80%）
   const reduce = Math.min(0.8, Math.max(0, Number(mods.bond.dmgReducePct) || 0));
-  const dmg = Math.max(1, Math.round(r.damage * (1 - reduce)));
+  const base = Math.max(1, Math.round(r.damage * (1 - reduce)));
+  let factor = 1;
+  emit("enemyStrike", {});
+  if (special) {
+    const second = monster.enraged && !monster.lockFirst;
+    monster.lockFirst = false;
+    if (!second && (m.id === "goblinKing" || m.id === "boneLord")) {
+      monster.minions = 3;
+    } else if (m.id === "boneLord") {
+      const heal = Math.min(monster.maxHp - monster.hpNow, base * 2, Math.ceil(monster.maxHp * .035));
+      monster.hpNow += heal;
+      factor = 1.3;
+    } else if (second && (m.id === "golem" || m.id === "dragon")) {
+      monster.pulses = 3;
+      monster.delay = .32;
+      monster.burn = Math.ceil(base * .27);
+    } else {
+      factor = second ? 1.85 : 1.4;
+    }
+    emit("bossArt", { id:m.id, move:arts[m.id][Number(second)], second });
+  }
+  receiveStrike(Math.ceil(base * factor), mods, m);
+}
+
+function receiveStrike(dmg, mods, m) {
   // 护盾优先吸收（圣火护盾/暴击护盾/治疗溢出护盾共用池）
   const absorbed = Math.min(heroShieldHp, dmg);
   if (absorbed > 0) heroShieldHp -= absorbed;
@@ -1307,7 +1379,7 @@ export function triggerBossRush() {
     isElite: false,
     tags: [],
   };
-  monster = { data, hpNow: data.hp, maxHp: Math.max(1, data.hp), index: 0, tags: [], elite: false };
+  monster = { ...encounter(), data, hpNow: data.hp, maxHp: Math.max(1, data.hp), index: 0, tags: [], elite: false };
   refreshHooks();
   cheatCharges = 0;
   for (const h of hookCache) {
@@ -1341,6 +1413,7 @@ export function init(state, h) {
   S = state || null;
   hooks = h || null;
   phase = "idle";
+  resetChain();
   monster = null;
   attempted = false;
   sparks = blaze = 0;
@@ -1488,6 +1561,13 @@ export function update(dt) {
       break;
     }
     case "fight": {
+      if ((chainTime -= dt) <= 0) resetChain();
+      if (monster.pulses && (monster.delay -= dt) <= 0) {
+        monster.pulses--;
+        monster.delay += .32;
+        receiveStrike(monster.burn, collectMods(), monster.data);
+        if (phase !== "fight") break;
+      }
       if (monster.data.isBoss) {
         bossTimer -= dt;
         if (bossTimer <= 0) {

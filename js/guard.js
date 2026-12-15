@@ -10,11 +10,12 @@ export function mountGuard(state) {
   byId("stage-frame").appendChild(signal);
   const route = byId("hud-route"), needle = panel.querySelector(".track b");
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
-  let mend = false, floor;
+  let mend = false, floor, enraged;
   function renderStance() {
     stance.innerHTML = mend ? "✚ 回春 ⇄<small>1 倍反击 · 回血 6%</small>" : "⚔ 破势 ⇄<small>2.2 倍反击</small>";
     stance.title = "点击切换架势。反击成功可免疫本次攻击，三次后普攻倍率翻倍 8 秒。";
   }
+  charge.title = "勇者和伙伴每十次直击追加勇者攻击力 240% 的伤害，并清除护卫。";
   renderStance();
   stance.onclick = () => { mend = !mend; renderStance(); };
   const strike = () => {
@@ -33,11 +34,12 @@ export function mountGuard(state) {
   return {
     update() {
       const g = guardState();
-      if (floor !== state.floor) {
+      if (floor !== state.floor || enraged !== g.enraged) {
+        enraged = g.enraged;
         floor = state.floor;
         const boss = Math.ceil(floor / BALANCE.BOSS_EVERY) * BALANCE.BOSS_EVERY;
         route.textContent = "♛  " + monsterFor(boss, 0).name + " · " +
-          (boss === floor ? "首领战" : "距首领 " + (boss - floor) + " 层");
+          (boss === floor ? (enraged ? "Ⅱ 狂暴" : "Ⅰ 首领战") : "距首领 " + (boss - floor) + " 层");
       }
       needle.style.left = g.progress * 100 + "%";
       panel.classList.toggle("ready", g.ready);

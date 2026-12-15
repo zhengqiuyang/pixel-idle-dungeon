@@ -11,14 +11,14 @@ export function describeHit(type,p){
   const ratio=p.dmg/Math.max(1,p.attack);
   const strength=clamp(.14+.34*Math.log2(1+ratio)+(crit ? .22:0)+(big ? .18:0)+(p.fatal ? .12:0));
   const weight = tick ? .18 : party ? .56 : (direct || p.breach) ? 1 : .45;
-  const power = strength * weight;
-  const accent=p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
+  const power = p.finisher ? 1 : strength * weight;
+  const accent=p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
     p.id==='vera'||type==='lightning'?'#82bfff':p.id==='kai'||p.kind==='bleed'?'#ff789d':
     type==='reflect'?'#92efaa':tick?'#ff9248':'#ffda92';
-  const title=p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
+  const title=p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
-  const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : direct && !p.skillId ? .08 : 0;
-  return {amount:p.dmg,power,accent,title,crit,party,tick,direct,delay,age:0};
+  const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : direct && !p.skillId ? .08 : 0;
+  return {amount:p.dmg,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.
@@ -40,11 +40,11 @@ export function advanceHits(dt,onContact){
     arrived.push(hit);
   }
   // Strongest contact gets the main lane. Side lanes keep party hits off the hero.
-  arrived.sort((a,b)=>b.power-a.power);
+  arrived.sort((a,b)=>Number(!!b.finisher)-Number(!!a.finisher)||b.power-a.power);
   let burstShown=false;
   const sounded=new Set();
   for(const hit of arrived){
-    const lanes=hit.direct||hit.title==='破绽'?[0,1,2,3,4]:[2,3,4,1,0];
+    const lanes=hit.direct||hit.finisher||hit.title==='破绽'?[0,1,2,3,4]:[2,3,4,1,0];
     let lane=lanes.find(n=>!active.some(a=>a.lane===n));
     if(lane==null){
       const oldest=active.findIndex(a=>a.power<=hit.power||a.age>.4);

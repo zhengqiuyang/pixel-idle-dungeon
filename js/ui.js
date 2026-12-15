@@ -717,7 +717,7 @@ function buildPanel(panel) {
     '进度每 5 秒自动保存到浏览器本地；导出的存档文本可备份到别处，导入会覆盖当前进度。',
   );
   setSec.appendChild(muteLabel);
-  for (const [id, title, sound] of [['battle','战斗','hit'],['party','伙伴','heal'],['rewards','奖励与界面','coin']]) {
+  for (const [id, title, sound] of [['battle','战斗','hit'],['party','伙伴','heal'],['rewards','奖励与界面','coin'],['music','背景音乐',null]]) {
     const row = el('label','mix-row');
     const slider = el('input');
     slider.type = 'range';
@@ -730,7 +730,7 @@ function buildPanel(panel) {
       setVolume(id, Number(slider.value));
       value.textContent = slider.value+'%';
     });
-    slider.addEventListener('change', () => sfx[sound]());
+    slider.addEventListener('change', () => sfx[sound]?.());
     row.append(el('span','',title),slider,value);
     setSec.appendChild(row);
   }

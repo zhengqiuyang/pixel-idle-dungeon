@@ -1,6 +1,13 @@
-// Web Audio: three independent buses, short room reflections, shared dynamics.
+import { score } from './score.js';
+const schedule = score();
+export function updateMusic(state){
+  if(!ctx || muted || !levels.music || ctx.state!=='running' || document.hidden)return;
+  schedule(ctx.currentTime,state,(...args)=>voice(buses.get('music'),...args));
+}
+
+// Web Audio: four independent buses, short room reflections, shared dynamics.
 const storageKey = 'ember-abyss-mix-v1';
-const levels = { battle: 80, party: 58, rewards: 60 };
+const levels = { battle: 80, party: 58, rewards: 60, music: 42 };
 const buses = new Map();
 const last = new Map();
 let ctx, master, buffer, muted = false;
@@ -43,7 +50,7 @@ export function initAudio() {
         bus.gain.value = value/100;
         buses.set(id,bus);
         bus.connect(limiter);
-        if (id === 'rewards') continue;
+        if (id === 'rewards' || id === 'music') continue;
         const echo=ctx.createDelay();
         echo.delayTime.value=id==='party' ? .116:.073;
         const wet=ctx.createGain();
@@ -106,6 +113,8 @@ function kit(id,now){
 
 // Each cue owns its cooldown. Repeated UI events and simultaneous loot do not stack.
 const cues={
+  finish:['battle',.28,k=>{k.impact(.055,1.4);k.ring(588,.29);k.chord([147,220,294,440],.047,.16)}],
+  omen:['battle',.38,k=>{k.play(0,.78,.44,170,41,'triangle',.058);k.wind(0,1.3);k.impact(.13,1.3)}],
   swing: ['battle',.06,k=>k.wind(0,.92)],
   hit: ['battle',.07,k=>k.impact(0,1.2)],
   hurt: ['battle',.14,k=>{k.impact(0,.76);k.play(0,.27,.19,180,65,'triangle')}],

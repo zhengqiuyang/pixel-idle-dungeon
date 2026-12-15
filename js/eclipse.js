@@ -8,7 +8,7 @@ function sheet(name) {
   }
   return sheets[name].naturalWidth ? sheets[name] : null;
 }
-for (const id of ['cathedral','knight','beasts','court','counter']) sheet(id);
+for (const id of ['cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
 const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
 const { sin, cos, PI } = Math;
 
@@ -92,13 +92,60 @@ const counterFrames = [
   [0,0,484,450,433,140], [493,0,514,451,431,149], [1012,0,524,450,431,152],
   [0,461,494,530,492,143], [499,459,508,540,467,147], [1012,460,524,540,490,152]
 ];
+// Last field masks adjacent silhouettes where the painter crossed a cell edge.
+const windup={
+  goblinKing:[0,150,531,338,334,186],
+  boneLord:[514,0,510,494,488,180,[514,0,1024,0,1024,494,535,494,535,150,514,150]],
+  golem:[1040,0,496,493,483,171],
+  vera:[0,488,454,528,503,94], irene:[462,500,552,518,491,112], kai:[1018,600,518,410,387,99],
+  slime:[0,0,443,421,404,90], bat:[445,0,438,422,414,92],
+  goblin:[890,0,443,418,400,120], skeleton:[1335,0,439,417,402,125],
+  mushroom:[0,438,440,449,425,99], gargoyle:[445,438,437,449,425,117],
+  imp:[890,438,435,449,425,90], ghost:[1332,421,442,466,451,106]
+};
+const strike={
+  goblinKing:[0,50,540,404,385,211,[0,50,449,50,449,260,540,310,540,454,0,454]],
+  boneLord:[450,50,595,400,387,217,[450,50,1045,50,1045,450,548,450,548,310,450,260]],
+  golem:[1047,50,489,405,389,180],
+  vera:[0,500,543,454,431,128,[0,500,543,500,543,653,513,718,465,746,465,954,0,954]],
+  irene:[466,500,583,454,433,133,[540,500,1049,500,1049,656,1003,710,1003,954,466,954,466,751,514,725,540,673]],
+  kai:[1002,561,534,390,366,124,[1051,561,1536,561,1536,951,1002,951,1002,710,1051,656]],
+  slime:[0,0,402,420,405,88], bat:[401,0,466,420,328,101,[401,0,867,0,867,221,785,221,774,251,750,251,750,420,401,420]],
+  goblin:[759,0,574,420,404,148,[870,0,1333,0,1333,218,1269,218,1269,292,1333,292,1333,420,870,420,870,308,759,308,759,251,774,251,785,221,870,221]],
+  skeleton:[1270,0,504,420,405,129,[1345,0,1774,0,1774,420,1345,420,1345,296,1270,296,1270,217,1345,217]],
+  mushroom:[0,450,425,420,394,100,[0,450,364,450,364,788,425,810,425,870,0,870]],
+  gargoyle:[365,442,545,430,398,149,[365,442,883,442,883,631,851,650,851,719,907,802,907,872,427,872,427,810,365,788]],
+  imp:[860,445,491,431,392,114,[883,445,1303,445,1303,741,1351,741,1351,876,907,876,907,802,851,719,851,650,883,631]],
+  ghost:[1302,450,472,425,397,120,[1302,450,1774,450,1774,875,1350,875,1350,749,1302,749]]
+};
+const journey=[
+  [0,0,497,446,430,155],[504,0,499,446,430,155],[1018,0,500,446,430,149],
+  [0,454,445,521,494,123],[452,460,425,530,465,119],[900,500,636,490,422,176]
+];
 function draw(c,img,frame,x,y,flash) {
   const [u,v,w,h,base,width]=frame;
+  const mask=frame[6];
+  if(mask){
+    c.save();c.beginPath();
+    for(let i=0;i<mask.length;i+=2)c.lineTo(x-width/2+(mask[i]-u)*width/w,y+(mask[i+1]-v-base)*width/w);
+    c.closePath();c.clip();
+  }
   const args=[img,u,v,w,h,x-width/2,y-base*width/w,width,h*width/w];
   c.drawImage(...args);
   if(flash>0){
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.52;c.drawImage(...args);c.restore();
   }
+  if(mask)c.restore();
+}
+
+let lastEnemy;
+export function snapshotEnemy(id){
+  if(lastEnemy?.key!==id)return null;
+  const {img,frame,x,y}=lastEnemy;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=240;
+  draw(tile.getContext('2d'),img,frame,120,220,0);
+  return {tile,x:x-120,y:y-220};
 }
 function shadow(c,x,y,r) {
   c.save();c.fillStyle='#01060bbd';
@@ -114,7 +161,7 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   c.globalAlpha=o.alpha??1;
   let frame=figures[key];
   let lift=0;
-  const counter = hero && parryAge < .4 && o.anim?.name !== 'hurt' && sheet('counter');
+  const counter = hero && !o.down && parryAge < .4 && o.anim?.name !== 'hurt' && sheet('counter');
   if(counter){
     img=counter;
     const phase=parryAge/.4;
@@ -129,7 +176,12 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
     const p=anim?.name==='atk' ? 1-anim.t/anim.dur : -1;
     const pose=p<0?(sin(t*4)>0?1:0):p<.19?2:p<.38?3:p<.77?4:5;
     frame=poses[pose];
-    if(p>=0){
+    const alt=o.down ? (o.kneel?4:5) : anim?.name==='hurt'?2 : o.run?Math.floor(t*9)%2 : o.cast && p<0?3:-1;
+    if(alt>=0 && sheet('journey')){
+      img=sheet('journey');frame=journey[alt];
+      if(alt===2)x-=10;
+      if(o.run)lift=Math.abs(sin(t*9*PI))*4;
+    }else if(p>=0){
       const dash=Math.sin(PI*Math.min(p,1))**2;
       x+=(352-x)*dash;
       lift=pose===3?17:0;
@@ -137,7 +189,15 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
     light(c,x,y-54,104,fire?'#ff5926':'#44edee',fire ? .42 : .13);
   }else{
     const act=o.act||0;
-    if(key==='dragon')frame=dragon[progress>.79?2:progress>.5?1:0];
+    const release=party.has(key)?o.actionPhase>.34:o.leap>.04;
+    const ready=party.has(key)?act>0:progress>.64;
+    if(key==='dragon'){
+      frame=dragon[release||o.breathing?2:ready?1:0];
+      lift=o.flight||0;
+    }else if(ready||release){
+      const next=sheet(court.has(key)?(release?'release':'prepare'):(release?'rush':'coil'));
+      if(next){img=next;frame=(release?strike:windup)[key];}
+    }
     if(key==='irene'){
       x+=14;lift=42+sin(t*3)*6+act*9;
       light(c,x,y-lift-70,55,'#ffcd69',.16+act*.32);
@@ -179,8 +239,9 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
     if(key==='dragon'||key==='golem')light(c,x,y-76,110,'#ff480c',.26);
 
   }
+  if(!hero && !party.has(key) && !o.minion)lastEnemy={key,img,frame,x,y:y-lift};
   shadow(c,x,300,frame[5]*.31);
   draw(c,img,frame,x,y-lift,o.flash);
   c.restore();
-  return {x,lift};
+  return {x,lift,mouth:[x-92,y-lift-59]};
 }
