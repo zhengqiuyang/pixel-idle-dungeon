@@ -1,4 +1,6 @@
 // Atlas coordinates use source pixels. Stage coordinates are in 640 × 360 units.
+import {jobActor,regalia} from './regalia.js';
+import {equipmentForm} from './jobs.js';
 const sheets = {};
 function sheet(name) {
   if (!sheets[name]) {
@@ -154,6 +156,10 @@ function shadow(c,x,y,r) {
 export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   key=key.split('_')[0].replace(/\d+$/,'');
   const hero=key==='hero';
+  if(hero&&o.job&&o.job!=='knight'){
+    const at=jobActor(c,x,y,t,o,parryAge);
+    if(at)return at;
+  }
   let img=sheet(hero?'knight':key==='dragon'?'wyrm':court.has(key)?'court':'beasts');
   if(!img || !(hero || figures[key] || key==='dragon'))return null;
   c.save();
@@ -241,6 +247,7 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   }
   if(!hero && !party.has(key) && !o.minion)lastEnemy={key,img,frame,x,y:y-lift};
   shadow(c,x,300,frame[5]*.31);
+  if(hero&&o.eq&&!o.down)regalia(c,'knight',o.eq,equipmentForm(o.eq).tier,x,y-lift,t);
   draw(c,img,frame,x,y-lift,o.flash);
   c.restore();
   return {x,lift,mouth:[x-92,y-lift-59]};

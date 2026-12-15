@@ -1,4 +1,5 @@
 // One contact clock for the number, shards, recoil and sound. Combat stays authoritative.
+import { jobs } from "./jobs.js";
 const pending=[], active=[];
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -11,14 +12,14 @@ export function describeHit(type,p){
   const ratio=p.dmg/Math.max(1,p.attack);
   const strength=clamp(.14+.34*Math.log2(1+ratio)+(crit ? .22:0)+(big ? .18:0)+(p.fatal ? .12:0));
   const weight = tick ? .18 : party ? .56 : (direct || p.breach) ? 1 : .45;
-  const power = p.finisher ? 1 : strength * weight;
-  const accent=p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
+  const power = p.finisher ? 1 : p.ultimate ? Math.max(.86,strength) : strength * weight;
+  const accent=p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
     p.id==='vera'||type==='lightning'?'#82bfff':p.id==='kai'||p.kind==='bleed'?'#ff789d':
     type==='reflect'?'#92efaa':tick?'#ff9248':'#ffda92';
-  const title=p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
+  const title=p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
-  const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : direct && !p.skillId ? .08 : 0;
-  return {amount:p.dmg,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
+  const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
+  return {amount:p.dmg,job:p.job,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.
@@ -40,7 +41,7 @@ export function advanceHits(dt,onContact){
     arrived.push(hit);
   }
   // Strongest contact gets the main lane. Side lanes keep party hits off the hero.
-  arrived.sort((a,b)=>Number(!!b.finisher)-Number(!!a.finisher)||b.power-a.power);
+  arrived.sort((a,b)=>Number(!!b.finisher)-Number(!!a.finisher)||Number(!!b.ultimate)-Number(!!a.ultimate)||b.power-a.power);
   let burstShown=false;
   const sounded=new Set();
   for(const hit of arrived){
@@ -56,7 +57,7 @@ export function advanceHits(dt,onContact){
     hit.burst=!burstShown && !hit.tick;
     if(hit.burst)burstShown=true;
     const bus=hit.party?'party':'battle';
-    if(!sounded.has(bus)){
+    if(!sounded.has(bus)||hit.ultimate){
       onContact(hit);
       sounded.add(bus);
     }

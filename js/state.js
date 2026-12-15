@@ -40,7 +40,7 @@
 // 单位约定（与 data.js「下游集成约定」一致）：
 //   - upgrades / 装备 stats 中的 crit、aspd 为「百分点」（crit:2.5 = +2.5%）；
 //   - hero.critChance 为派生后的 0~0.5 小数（= 总百分点/100，封顶 CRIT_CAP=50）；
-//   - hero.aspd 为派生后的攻速倍率 次/秒（= 1 + 总百分点/100，封顶 ASPD_CAP=3.0）。
+//   - hero.aspd 为派生后的攻速倍率 次/秒（基础倍率封顶 ASPD_CAP=3.0，再乘职业攻速）。
 // ============================================================================
 
 import {
@@ -65,6 +65,7 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // 不进入英雄面板属性，由 combat 里程碑消费 —— 故 state.js 不 import skills.js。
 import { relicMods, talentMods } from "./relics.js";
 
+import { jobId, jobs } from "./jobs.js";
 const SLOTS = ["weapon", "head", "armor", "trinket"];
 const PARTY_MEMBERS = ["vera", "irene", "kai"];
 const SKILL_IDS = ["crack", "shield", "warcry"];
@@ -95,6 +96,7 @@ export function newGame() {
     },
     upgrades: { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0 },
     inventory: [],
+    job: "knight",
     equipped: { weapon: null, head: null, armor: null, trinket: null },
     muted: false,
     lastSaved: Date.now(),
@@ -336,6 +338,7 @@ export function sanitizeState(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("存档结构无效");
   if (!raw.hero || typeof raw.hero !== "object" || Array.isArray(raw.hero)) throw new Error("存档缺少 hero");
   const s = newGame();
+  s.job = jobId(raw.job);
   s.gold = toNum(raw.gold, 0, 0, 1e15);
   s.floor = Math.floor(toNum(raw.floor, 1, 1, 1e9));
   s.killsOnFloor = Math.floor(toNum(raw.killsOnFloor, 0, 0, BALANCE.MONSTERS_PER_FLOOR - 1));
@@ -351,7 +354,7 @@ export function sanitizeState(raw) {
   s.hero.atk = toNum(h.atk, HERO_BASE.atk, 1, 1e15);
   s.hero.def = toNum(h.def, HERO_BASE.def, 0, 1e15);
   s.hero.critChance = toNum(h.critChance, HERO_BASE.crit / 100, 0, 1);
-  s.hero.aspd = toNum(h.aspd, HERO_BASE.aspd, 0.1, ASPD_CAP);
+  s.hero.aspd = toNum(h.aspd, HERO_BASE.aspd, 0.1, ASPD_CAP * jobs[s.job].speed);
 
   const u = raw.upgrades;
   if (u && typeof u === "object" && !Array.isArray(u)) {
@@ -527,7 +530,8 @@ export function computeDerived(state) {
   aspdPts += (Number(mods.aspdPct) || 0) * 100;    // 攻速小数 → 百分点（×1.15 = +15 点）
 
   h.level = lv;
-  h.atk = Math.max(1, Math.round(atk));
+  const job = jobs[jobId(state.job)];
+  h.atk = Math.max(1, Math.round(atk * job.force));
   h.maxHp = Math.max(1, Math.round(maxHp));
   h.def = Math.max(0, Math.round(def * 10) / 10);
   // 封顶含「上限提升量」词条：critBreak 每级 critCap 0.02 = 暴击上限 +2 百分点；
@@ -535,7 +539,7 @@ export function computeDerived(state) {
   const critCapPts = CRIT_CAP + (Number(mods.critCap) || 0) * 100;
   const aspdCapMul = ASPD_CAP + (Number(mods.aspdCap) || 0);
   h.critChance = Math.min(critCapPts, Math.max(0, critPts)) / 100;
-  h.aspd = Math.min(aspdCapMul, Math.max(0.1, 1 + aspdPts / 100));
+  h.aspd = Math.min(aspdCapMul, Math.max(0.1, 1 + aspdPts / 100)) * job.speed;
 
   // hpNow 只钳制不重置（升级/换装不回血，回血由 combat 规则处理）
   if (!Number.isFinite(h.hpNow) || h.hpNow <= 0) h.hpNow = h.maxHp;
@@ -566,7 +570,7 @@ export function buyUpgrade(state, id, count = 1) {
       const ext = talentMods(state);
       const effCap =
         u.cap + (id === "aspd" ? Number(ext.aspdCap) || 0 : (Number(ext.critCap) || 0) * 100);
-      const cur = id === "aspd" ? Number(state.hero.aspd) || 0 : (Number(state.hero.critChance) || 0) * 100;
+      const cur = id === "aspd" ? Number(state.hero.aspd) / jobs[jobId(state.job)].speed || 0 : (Number(state.hero.critChance) || 0) * 100;
       if (cur >= effCap - 1e-9) {
         res.reason = "cap";
         break;

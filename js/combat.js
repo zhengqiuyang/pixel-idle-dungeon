@@ -93,6 +93,7 @@ import {
 } from "./skills.js";
 
 // ---- 场景常量（320x180 帧；美术定位：英雄脚底 (110,150)，怪物脚底 (225,150)）----
+import { jobs, jobId } from "./jobs.js";
 export const HERO_X = 110;
 export const MONSTER_X = 225;
 export const GROUND_Y = 150;
@@ -1040,7 +1041,7 @@ function heroStrike(mult, source, opts = {}) {
   if (ex && monster.maxHp > 0 && monster.hpNow / monster.maxHp <= ex.threshold) {
     dmg = Math.max(1, Math.round(dmg * (1 + ex.bonus)));
   }
-  dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { skillId: opts.skillId, counter: opts.counter });
+  dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { ...opts, job: jobId(S.job) });
   // 命中/暴击 hook（击杀后不再追加：DoT 与 proc 对尸体无意义）
   if (phase === "fight") {
     onStrikeHooks(dmg, mods);
@@ -1056,14 +1057,36 @@ function heroStrike(mult, source, opts = {}) {
 // ---------------------------------------------------------------------------
 function heroAttack() {
   if (!monster || phase !== "fight") return;
-  setHeroAnim("atk", HERO_SWING_TIME);
-  heroStrike(blaze > 0 ? 2 : 1, "attack", {});
+  const id=jobId(S.job), job=jobs[id];
+  const ultimate = ++charge===4;
+  let mult=blaze>0?2:1;
+  if(ultimate){
+    charge=0;
+    mult*=job.power;
+    if(id==="reaver")mult*=2-S.hero.hpNow/S.hero.maxHp;
+    if(id==="shade" && monster.hpNow/monster.maxHp<=.35)mult*=2;
+    if(id==="oracle"){
+      monDebuff.chillT=Math.max(monDebuff.chillT,2);
+      monDebuff.chillPct=Math.max(monDebuff.chillPct,.35);
+      emit("chill",{x:MONSTER_X,y:GROUND_Y,oracle:true});
+    }
+    if(id==="knight"){
+      const cap=Math.max(heroShieldHp,Math.floor(S.hero.maxHp*SHIELD_CAP_PCT));
+      heroShieldHp=Math.min(cap,heroShieldHp+Math.ceil(S.hero.maxHp*.05));
+    }
+  }
+  setHeroAnim("atk", Math.min(job.duration,.95/effAspd()));
+  heroStrike(mult, "attack", {ultimate,contact:heroAnim.dur*job.contact/job.duration});
 }
 
 // Only one attempt per enemy swing. Charge survives target changes.
 const GUARD_WINDOW = 0.4;
 let swing = 0;
-let chain = 0, chainTime = 0;
+let chain = 0, chainTime = 0, charge = 0;
+export function resetJobCharge(){
+  charge=0;
+  if(heroAnim.name==="atk")heroAnim.name="idle";
+}
 const arts = {
   goblinKing: ["王庭征召","狂王冲锋"],
   boneLord: ["亡者行军","灵魂虹吸"],
@@ -1073,7 +1096,7 @@ const arts = {
 function encounter() {
   return { lockFirst:false, enraged:false, minions:0, pulses:0, delay:0, peak:0, breaks:0 };
 }
-function resetChain() { chain = chainTime = 0; }
+function resetChain() { chain = chainTime = charge = 0; }
 function bossArt() {
   const moves = arts[monster.data.id];
   return moves?.[monster.enraged ? 1 : 0];
@@ -1084,7 +1107,7 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
-    chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
+    chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
     enemy: monster?.data.id, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
     active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
@@ -1527,9 +1550,6 @@ export function update(dt) {
   heroClock += dt;
   monClock += dt;
   // 动画计时同步给 main（前摇/挥砍/收招 3 帧与 4 帧待机由表现层按此选帧）
-  view.hero.anim.name = heroAnim.name;
-  view.hero.anim.t = Math.max(0, heroAnim.t);
-  view.hero.anim.dur = heroAnim.dur;
   view.hero.clock = heroClock;
   view.hero.flash = Math.max(0, view.hero.flash - dt);
   view.monster.flash = Math.max(0, view.monster.flash - dt);
@@ -1617,6 +1637,9 @@ export function update(dt) {
 
   // ---- 展示字段同步 ----
   syncCompanionView();
+  // Present the first pose on the same frame as the attack event.
+  Object.assign(view.hero.anim,heroAnim);
+  view.hero.anim.t = Math.max(0,heroAnim.t);
   view.monsterHp = Math.max(0, monster.hpNow);
   view.monsterMaxHp = monster.data.hp;
   view.monsterName = monster.data.name;

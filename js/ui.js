@@ -88,8 +88,11 @@ let lastBossKey = null;   // 上一次弹过气泡的 Boss 标识
 const HUD_POLL_MS = 100;      // HUD 数据拉取周期（契约）
 const BUY_MAX_COUNT = 10000;  // MAX 档传给 buyUpgrade 的批量上限（内层会按金币/上限截停）
 
+import { jobs, forms, equipmentForm } from './jobs.js';
+import { paintPortrait } from './regalia.js';
 const TAB_DEFS = [
   ['up', '⚒', '强化'],
+  ['job', '✦', '转职'],
   ['eq', '✚', '装备'],
   ['party', '⚑', '小队'],
   ['exp', '◈', '远征'],
@@ -595,6 +598,40 @@ function buildPanel(panel) {
   skSec.appendChild(R.skillStatus);
   paneUp.append(modes, R.upList, skSec);
   R.paneUp = paneUp;
+  R.paneJob = el('div','pane hidden');
+  R.paneJob.id='pane-job';
+  R.jobTitle=el('h3','sec-title');
+  R.jobGrid=el('div','job-grid');
+  for(const [id,job] of Object.entries(jobs)){
+    const button=el('button','job-card');
+    button.type='button';
+    button.dataset.job=id;
+    button.style.setProperty('--hue',job.color);
+    const portrait=el('canvas');
+    portrait.width=300;portrait.height=196;
+    button.append(portrait,el('strong','',job.name),el('small','',job.style));
+    button.onclick=()=>{
+      initAudio();
+      R.preview=null;
+      act('changeJob',id);
+      refreshUI();
+    };
+    R.jobGrid.append(button);
+  }
+  R.jobInfo=el('div','job-info');
+  R.forms=el('div','job-forms');
+  R.preview=null;
+  ['实装',...forms].forEach((label,i)=>{
+    const b=el('button','bm',label);
+    b.type='button';
+    b.onclick=()=>{ R.preview=i===0?null:i-1; refreshUI(); };
+    R.forms.append(b);
+  });
+  R.jobRank=el('div','hint');
+  R.paneJob.append(R.jobTitle,R.jobGrid,R.jobInfo,R.forms,R.jobRank);
+  R.formLink=el('button','form-link');
+  R.formLink.type='button';
+  R.formLink.onclick=()=>{R.preview=null;switchTab('job');refreshUI()};
 
   // —— 面板② 装备：智能过滤栏 + 属性总览 + 已装备 + 背包 ——
   const paneEq = el('div', 'pane hidden');
@@ -623,7 +660,7 @@ function buildPanel(panel) {
   R.eqGrid = el('div', 'equipped-grid');
   R.invTitle = el('h3', 'sec-title', '背包');
   R.invList = el('div', 'inventory');
-  paneEq.append(filter, R.filterHint, R.heroStats, R.eqTitle, R.eqGrid, R.invTitle, R.invList);
+  paneEq.append(R.formLink, filter, R.filterHint, R.heroStats, R.eqTitle, R.eqGrid, R.invTitle, R.invList);
   R.paneEq = paneEq;
 
   // —— 面板③ 小队：余烬余额 + 伙伴招募卡 + 羁绊区 ——
@@ -738,7 +775,7 @@ function buildPanel(panel) {
   paneCodex.append(chrSec, R.btnIntro, setSec);
   R.paneCodex = paneCodex;
 
-  panel.append(paneUp, paneEq, paneParty, paneExp, paneCodex);
+  panel.append(paneUp, R.paneJob, paneEq, paneParty, paneExp, paneCodex);
 }
 
 // ---------------------------------------------------------------------------
@@ -749,6 +786,7 @@ function switchTab(key) {
   for (const k of Object.keys(R.tabBtns)) {
     R.tabBtns[k].classList.toggle('active', k === key);
   }
+  R.paneJob.classList.toggle('hidden',key!=='job');
   R.paneUp.classList.toggle('hidden', key !== 'up');
   R.paneEq.classList.toggle('hidden', key !== 'eq');
   R.paneParty.classList.toggle('hidden', key !== 'party');
@@ -1271,14 +1309,14 @@ function isUpgradeCapped(u, s) {
   const hero = (s && s.hero) || {};
   const tMods = talentMods(s) || {};
   if (u.id === 'crit') return critPtsOf(hero) >= CRIT_CAP + num(tMods.critCap) * 100 - 1e-9;
-  if (u.id === 'aspd') return num(hero.aspd) >= ASPD_CAP + num(tMods.aspdCap) - 1e-9;
+  if (u.id === 'aspd') return num(hero.aspd) / jobs[s.job].speed >= ASPD_CAP + num(tMods.aspdCap) - 1e-9;
   return false;
 }
 
 function capSuffix(u, s) {
   const tMods = talentMods(s) || {};
   if (u.id === 'crit') return `（总上限 ${Math.round((CRIT_CAP + num(tMods.critCap) * 100) * 10) / 10}%）`;
-  if (u.id === 'aspd') return `（总上限 ${(ASPD_CAP + num(tMods.aspdCap)).toFixed(2).replace(/\.?0+$/, '')} 倍/秒）`;
+  if (u.id === 'aspd') return `（总上限 ${((ASPD_CAP + num(tMods.aspdCap))*jobs[s.job].speed).toFixed(2).replace(/\.?0+$/, '')} 倍/秒）`;
   return '';
 }
 
@@ -1360,6 +1398,28 @@ function renderUpgrades(s) {
     row.append(info, btn);
     R.upList.appendChild(row);
   }
+}
+
+function renderJobs(s){
+  const {points,tier}=equipmentForm(s.equipped);
+  const shown=R.preview??tier;
+  const id=s.job, job=jobs[id];
+  const sig=[id,points,R.preview].join('/');
+  if(R.jobSig===sig)return;
+  R.jobSig=sig;
+  R.jobTitle.textContent=R.preview==null?'选择职业 · 免费切换':'试穿 · '+forms[shown]+'（仅预览）';
+  R.formLink.textContent=job.name+'  ·  '+forms[tier]+'  /  装备值 '+points+'    转职 ›';
+  for(const b of R.jobGrid.children){
+    const key=b.dataset.job;
+    b.setAttribute('aria-pressed',String(key===id));
+    paintPortrait(b.querySelector('canvas'),key,shown);
+  }
+  R.jobInfo.style.setProperty('--hue',job.color);
+  R.jobInfo.replaceChildren(el('strong','',job.art+'  ·  每第四次普攻'),
+    el('div','',job.detail),
+    el('small','','攻击 ×'+job.force+'　攻速 ×'+job.speed+'　转职保留装备'));
+  Array.from(R.forms.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(R.preview==null?0:shown+1))));
+  R.jobRank.textContent='实装 · '+forms[tier]+'  '+points+' 点。装备值 4 点耀银，10 点神铸。普通至传说每件 1 至 4 点，暗金一件 10 点。';
 }
 
 function renderEquipment(s) {
@@ -1478,6 +1538,9 @@ function renderEquipment(s) {
     const flavor = flavorOf(it);
     if (flavor) info.appendChild(el('div', 'flavor', flavor));
 
+    const after=equipmentForm({...equipped,[it.slot]:it}).tier;
+    const before=equipmentForm(equipped).tier;
+    if(after!==before)info.appendChild(el('div',after>before?'cmp-up':'cmp-down','外观 '+forms[before]+' → '+forms[after]));
     const ops = el('div', 'inv-ops');
     const bEq = el('button', 'btn btn-sm', '✚ 装备');
     bEq.type = 'button';
@@ -1768,6 +1831,7 @@ export function refreshUI() {
 
   renderTopbar(s);
   renderUpgrades(s);
+  renderJobs(s);
   renderEquipment(s);
   renderParty(s);
   renderExpedition(s);

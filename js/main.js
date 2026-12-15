@@ -862,7 +862,7 @@ function handleEvent(type, p) {
       break;
 
     case "chill": // 暗金 chillOnCrit：怪物被缓速（齿轮时钟减益，1.6s 后渐出）
-      spawnFx(slowedFx, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 1.6 });
+      if(!p.oracle||classic)spawnFx(slowedFx, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 1.6 });
       break;
 
     case "lifesteal": // 吸血/治疗飘字（+N，绿色；combat 已过滤零治疗）
@@ -983,7 +983,21 @@ function findUpgrade(id) {
   return UPGRADES.find((u) => u.id === id) || null;
 }
 
+import { jobs,equipmentForm,forms } from './jobs.js';
+import { drawArts,drawCharge } from './regalia.js';
+
 const actions = {
+  changeJob(id){
+    if(!Object.hasOwn(jobs,id)||state.job===id)return;
+    state.job=id;
+    computeDerived(state);
+    if(combat.view.phase==='heroDead')state.hero.hpNow=0;
+    combat.resetJobCharge();
+    cue("evolve");
+    sfx[id]();
+    saveGame(state);
+    addLog("转职 · "+jobs[id].name+"　"+jobs[id].art+" 每第四次普攻触发");
+  },
   // 购买循环（次数/金币/上限判定）收口在 state.buyUpgrade(id, count)。
   // 上限单位与 data.js 契约一致（aspd 比倍率 state.hero.aspd ≥ 3.0、
   // crit 比百分点 critChance×100 ≥ 50）：修复 v1 把 (aspd-1)×100 百分点与
@@ -1014,7 +1028,14 @@ const actions = {
     const item = state.inventory.splice(idx, 1)[0];
     const prev = state.equipped[item.slot] || null;
     if (prev) state.inventory.push(prev); // 同部位替换，旧装备回背包
+    const before=equipmentForm(state.equipped).tier;
     state.equipped[item.slot] = item;
+    const after=equipmentForm(state.equipped).tier;
+    cue('evolve');
+    if(after>before){
+      sfx.awaken();
+      addLog('装备外观进化 · '+forms[after]);
+    }
     computeDerived(state);
     sfx.click();
     addLog(`装备了 ${item.name}`);
@@ -1736,7 +1757,7 @@ function render() {
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
     drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
-      anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
+      job:state.job,eq:state.equipped,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
       kneel:cueAge("down")<.42,cast:Math.min(cueAge("shield"),cueAge("warcry"))<.42,
       alpha: hv.alpha,
       flash: hv.flash,
@@ -1765,11 +1786,13 @@ function render() {
   if (!classic) ctx.globalAlpha = .68;
   ctx.drawImage(fxCanvas, dx, dy, VIEW_W, VIEW_H);
   ctx.restore();
-  foreground(ctx,fire);
+  foreground(ctx,fire,state.job);
+  if(!classic)drawArts(ctx,state,220+heroOffset,g);
   special(ctx,220+heroOffset,mouth);
   ctx.restore();
   drawHits(ctx);
   stageHUD(ctx,g);
+  if(!classic&&!debugScene)drawCharge(ctx,state,g);
 
   // ⑥ 换层雾色过渡：整屏向主题 fogColor 的正弦薄雾（0.5s，中段最浓）
   if (sweepT > 0) {
@@ -1820,6 +1843,13 @@ function tick(now) {
   advanceCues(dt);
   advanceHits(dt,hit=>{
     soundContact(hit);
+    if(hit.job===state.job){
+      cue('touch-'+hit.job);
+      if(hit.ultimate){
+        cue('art-'+hit.job);
+        sfx[hit.job]();
+      }
+    }
     if(hit.finisher){cue("finish");sfx.finish()}
     else if(hit.crit && !hit.party)cue("crit");
   });

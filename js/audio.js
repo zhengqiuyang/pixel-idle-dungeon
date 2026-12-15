@@ -113,6 +113,10 @@ function kit(id,now){
 
 // Each cue owns its cooldown. Repeated UI events and simultaneous loot do not stack.
 const cues={
+  knight:['battle',.2,k=>{k.chord([294,440,587,880],.06,.18);k.ring(1175,.19)}],
+  reaver:['battle',.2,k=>{k.impact(0,1.6);k.play(.045,.66,.55,560,52,'lowpass');k.impact(.14,.75)}],
+  oracle:['battle',.2,k=>{k.wind(0,1.2);[880,1175,1480,1760].forEach((n,i)=>k.ring(n,.14,i*.051))}],
+  shade:['battle',.2,k=>{for(let i=0;i<4;i++){k.play(i*.055,.115,.5,6100,450,'bandpass');k.ring(660+i*135,.084,i*.055)}}],
   finish:['battle',.28,k=>{k.impact(.055,1.4);k.ring(588,.29);k.chord([147,220,294,440],.047,.16)}],
   omen:['battle',.38,k=>{k.play(0,.78,.44,170,41,'triangle',.058);k.wind(0,1.3);k.impact(.13,1.3)}],
   swing: ['battle',.06,k=>k.wind(0,.92)],

@@ -90,7 +90,7 @@ export function behind(c,t,blaze,offset=0){
   }
   c.restore();
 }
-export function foreground(c,blaze) {
+export function foreground(c,blaze,job='knight') {
   c.save();c.globalCompositeOperation="lighter";
   const hit=cues.get("incoming")/.26;
   if(hit<1){
@@ -102,7 +102,7 @@ export function foreground(c,blaze) {
   }
   const counter=cueAge("parry")/.4;
   const p=counter<1 ? Math.max(0,(counter-.23)/.72) : cues.get("slash")/.29;
-  if(p<1){
+  if(job==='knight'&&p<1){
     c.globalAlpha=sin(PI*pow(p,.7));
     c.save();c.translate(300+95*p,233);
     if(counter<1)c.scale(1,-1);

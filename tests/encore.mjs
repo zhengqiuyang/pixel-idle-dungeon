@@ -17,7 +17,9 @@ function start(floor){
   const s=newGame();
   s.floor=floor;
   s.upgrades.hp=2000;
+  s.job="shade"; // No barrier masking incoming pulses.
   computeDerived(s);
+  s.hero.aspd=1;
   s.hero.hpNow=s.hero.maxHp;
   s.hero.critChance=0;
   events.length=0;
@@ -38,7 +40,9 @@ for(const floor of [5,10,15,20]){
   assert.equal(move.move,first);
   assert(!move.second);
   if(floor<=10)assert.equal(combat.guardState().minions,3);
-  s.hero.atk=Math.ceil(combat.view.monsterMaxHp*(floor<=10?.82:.61));
+  // Aim for phase two without killing the boss on a charged fourth attack.
+  const nextPower=combat.guardState().charge===3?2:1;
+  s.hero.atk=Math.ceil(combat.view.monsterMaxHp*(floor<=10?.82:.61)/nextPower);
   waitFor(g=>g.enraged);
   s.hero.atk=1;
   waitFor(()=>count('bossArt')===2);

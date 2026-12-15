@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {jobs, equipmentForm} from '../js/jobs.js';
+import {newGame,computeDerived,sanitizeState,exportSaveString,importSaveString,buyUpgrade} from '../js/state.js';
+import {ASPD_CAP} from '../js/data.js';
+import * as combat from '../js/combat.js';
+import {describeHit} from '../js/impact.js';
+
+assert.equal(sanitizeState({hero:{}}).job,'knight');
+assert.equal(sanitizeState({hero:{},job:'__proto__'}).job,'knight');
+const eq={weapon:{rarity:2}};
+assert.equal(equipmentForm(eq).tier,0);
+eq.head={rarity:0};
+assert.equal(equipmentForm(eq).tier,1);
+eq.armor={rarity:2};
+eq.trinket={rarity:2};
+assert.equal(equipmentForm(eq).tier,2);
+assert.equal(equipmentForm({weapon:{uniqueId:'oath',rarity:3}}).tier,2);
+
+for(const [id,job] of Object.entries(jobs)){
+  const s=newGame();
+  s.floor=20;
+  s.job=id;
+  s.upgrades.hp=4000;
+  s.upgrades.atk=95;
+  computeDerived(s);
+  s.hero.hpNow=s.hero.maxHp/2;
+  assert.equal(s.hero.aspd,job.speed);
+  assert.equal(importSaveString(exportSaveString(s)).job,id);
+  s.hero.critChance=0;
+  const hits=[];
+  combat.init(s,{onEvent:(type,p)=>{if(p.source==='attack')hits.push(describeHit(type,p))}});
+  for(let i=0;i<600&&hits.length<4;i++)combat.update(1/60);
+  assert.equal(hits.length,4);
+  assert(!hits.slice(0,3).some(h=>h.ultimate));
+  const fin=hits[3];
+  assert.equal(fin.title,job.art);
+  assert.equal(fin.job,id);
+  assert(Math.abs(fin.delay-job.contact)<.001);
+  assert(fin.amount>s.hero.atk*1.5);
+  if(id==='reaver')assert(fin.amount>s.hero.atk*3.5);
+  if(id==='oracle')assert.equal(combat.getMechanicsDebug().monDebuff.chillPct,.35);
+  if(id==='knight')assert(combat.getMechanicsDebug().shield>0);
+  assert.equal(combat.guardState().charge,0);
+  s.gold=1e14;
+  s.upgrades.aspd=100;
+  computeDerived(s);
+  assert.equal(s.hero.aspd,ASPD_CAP*job.speed);
+  assert.equal(buyUpgrade(s,'aspd').reason,'cap');
+}
+console.log('Jobs, signatures, attack clocks, caps, forms and saves passed');
