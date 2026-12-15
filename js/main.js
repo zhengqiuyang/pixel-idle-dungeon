@@ -44,7 +44,8 @@ import * as sprites from "./sprites.js"; // 命名空间导入：drawDecor / SPR
 import { drawSprite } from "./sprites.js";
 import { BALANCE, floorName, RARITY_NAMES, SLOT_NAMES, UPGRADES, rollItem } from "./data.js";
 import { themeForFloor } from "./themes.js";
-import { initAudio, setMuted, sfx } from "./audio.js";
+import { queueHit, advanceHits, drawHits, recoil, clearHits } from "./impact.js";
+import { initAudio, setMuted, sfx, soundContact } from "./audio.js";
 import { initUI, refreshUI, addLog, showOfflineModal, showIntroModal } from "./ui.js";
 import {
   newGame, loadGame, saveGame, exportSaveString, importSaveString,
@@ -64,11 +65,8 @@ import * as combat from "./combat.js";
 
 // ---- 特效模块（pixelfx 速查 mapping，路径规则 fx/分类/名称.js）----
 import * as swordSlash     from "../vendor/pixelfx/src/fx/melee/sword-slash.js";
-import * as hitSpark       from "../vendor/pixelfx/src/fx/impacts/hit-spark.js";
-import * as critHit        from "../vendor/pixelfx/src/fx/impacts/crit-hit.js";
 import * as groundSlam     from "../vendor/pixelfx/src/fx/impacts/ground-slam.js";
 import * as damageNumber   from "../vendor/pixelfx/src/fx/ui/damage-number.js";
-import * as critNumber     from "../vendor/pixelfx/src/fx/ui/crit-number.js";
 import * as coinCollect    from "../vendor/pixelfx/src/fx/ui/coin-collect.js";
 import * as poofFx         from "../vendor/pixelfx/src/fx/spawn/poof.js";
 import * as spawnPortal    from "../vendor/pixelfx/src/fx/spawn/spawn-portal.js";
@@ -165,8 +163,8 @@ const classic = new URLSearchParams(location.search).has("classic");
 const fxs = [];
 function spawnFx(mod, opts, opts2 = {}) {
   if (!classic) {
-    if (mod === damageNumber || mod === critNumber) {
-      return number(opts.text, opts.palette?.[5] || "#fff1d2", mod === critNumber, opts.text.startsWith("+"));
+    if (mod === damageNumber) {
+      return number(opts.text, opts.palette?.[5] || "#fff1d2", false, opts.text.startsWith("+"));
     }
   }
   const fx = createFx(mod, opts);
@@ -696,18 +694,14 @@ themedFloor = state.floor;
 // 战斗事件 → 特效/音效/日志（pixelfx 速查实测 mapping）
 // 伤害数字配色（damage-number 的 palette 可覆写，长度不同自动重采样 fit）：
 // ---------------------------------------------------------------------------
-const PAL_BURN = ["#1a0a04", "#4a1608", "#8a2410", "#c9481c", "#f27a22", "#ffae3d", "#ffdd7a", "#fff3c8"];
-const PAL_BLEED = ["#1a0408", "#4a0a14", "#8a1420", "#c71e30", "#f23848", "#ff6a60", "#ff9a8e", "#ffd0c8"];
-const PAL_LIGHTNING = ["#040a1a", "#0a1c4a", "#122a8a", "#1e46c7", "#2a6ef2", "#62a6ff", "#a6d8ff", "#eaf6ff"];
-const PAL_REFLECT = ["#08140a", "#123c16", "#1f6a20", "#2f9c2c", "#52cf42", "#8cf07a", "#ccffb8", "#f2ffe8"];
 const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88a", "#a6ffbe", "#eafff0"];
 
 
 let guardUI;
 let enemyRush=0;
 function handleEvent(type, p) {
+  if (p.source && p.dmg > 0) queueHit(type,p);
   if (type === "hit" || type === "crit") cue("slash");
-  if (type === "crit") cue("crit");
   if (type === "bossSpawn") cue("boss");
   if (type === "skillCast") cue(p.skillId);
   if (type === "companionSkill") cue(p.id);
@@ -731,19 +725,10 @@ function handleEvent(type, p) {
         addLog("初火觉醒！接下来 8 秒，勇者普攻倍率翻倍。");
       }
       break;
-    case "hit": // 普通攻击：挥剑 + 打击火花 + 伤害数字
+    case "hit":
+    case "crit":
       if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
-      spawnFx(hitSpark, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 20, aim: 0.1 });
-      spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}` });
-      sfx.hit();
-      break;
-
-    case "crit": // 暴击：挥剑 + 星芒暴击 + 暴击数字 + 微震
-      if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
-      spawnFx(critHit, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 26, aim: 0.12 });
-      spawnFx(critNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `${p.dmg}!`, label: "CRIT" });
-      sfx.crit();
-      shake(0.15);
+      if (!p.counter) sfx.swing();
       break;
 
     case "kill": // 死亡：Boss 爆炸微震 / 小怪烟雾 + 经验之珠
@@ -838,8 +823,6 @@ function handleEvent(type, p) {
       if (id === "crack") {
         // 裂地重斩：落点地面重击（伤害数字由本次直击的 hit/crit 事件负责）
         spawnFx(groundSlam, { x: combat.MONSTER_X, y: combat.GROUND_Y, seed: 3 });
-        sfx.crack();
-        shake(0.12);
         addLog(`施放技能：${p.name || "裂地重斩"}（${p.dmg ?? 0} 伤害 · 破甲 30% 5 秒）`);
       } else if (id === "shield") {
         // 圣火护盾：金光护罩循环特效（随增益时长渐出）
@@ -860,15 +843,6 @@ function handleEvent(type, p) {
 
     case "lightning": // 暗金 chainLightning/lightningOnHit：落雷 + 电光伤害数字
       spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 18, seed: 7 });
-      spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}`, palette: PAL_LIGHTNING });
-      sfx.arc();
-      break;
-
-    case "dotTick": // 灼烧/流血每秒跳字（不配音效：一秒一跳会吵）
-      spawnFx(damageNumber, {
-        x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}`,
-        palette: p.kind === "bleed" ? PAL_BLEED : PAL_BURN,
-      });
       break;
 
     case "dotApply": // DoT 首次施加/刷新：起 status 循环特效（2s 后渐出，刷新会再触发）
@@ -881,11 +855,6 @@ function handleEvent(type, p) {
 
     case "chill": // 暗金 chillOnCrit：怪物被缓速（齿轮时钟减益，1.6s 后渐出）
       spawnFx(slowedFx, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 1.6 });
-      break;
-
-    case "reflect": // 反伤结算（护盾反伤/荆棘/暗金 reflect）：荆棘色伤害数字
-      spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y, text: `-${p.dmg}`, palette: PAL_REFLECT });
-      sfx.hit();
       break;
 
     case "lifesteal": // 吸血/治疗飘字（+N，绿色；combat 已过滤零治疗）
@@ -903,24 +872,10 @@ function handleEvent(type, p) {
       break;
 
     // ---- M4 伙伴实战事件 ----
-    case "companionAtk": {
-      const pal = p.id === "vera" ? PAL_LIGHTNING : undefined;
-      spawnFx(hitSpark, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 18, aim: 0.1 });
-      if (p.crit) {
-        spawnFx(critNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 6, text: `${p.dmg}!`, label: "CRIT" });
-      } else {
-        spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 4, text: `-${p.dmg}`, ...(pal ? { palette: pal } : {}) });
-      }
-      break;
-    }
-
     case "companionSkill": {
       const cname = (COMPANIONS[p.id] && COMPANIONS[p.id].name) || p.id || "伙伴";
       if (p.id === "vera") {
         spawnFx(zapHit, { x: combat.MONSTER_X, y: combat.GROUND_Y - 14, seed: p.skillId === "chainNova" ? 11 : 5 });
-        if (p.dmg > 0) {
-          spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 6, text: `-${p.dmg}`, palette: PAL_LIGHTNING });
-        }
         sfx.arc();
         const skLabel = p.skillId === "chainNova" ? "链式新星" : "奥术飞弹";
         addLog(`${cname} 施放 ${skLabel}（${p.dmg ?? 0} 伤害）`);
@@ -945,10 +900,6 @@ function handleEvent(type, p) {
           sfx.flurry();
           addLog(`${cname} 施放 撕裂突袭，施加流血！`);
         } else {
-          spawnFx(critHit, { x: combat.MONSTER_X, y: combat.GROUND_Y, height: 24, aim: 0.12 });
-          if (p.dmg > 0) {
-            spawnFx(damageNumber, { x: combat.MONSTER_X, y: combat.GROUND_Y - 6, text: `-${p.dmg}`, palette: PAL_BLEED });
-          }
           sfx.flurry();
           const skLabel = p.skillId === "execute" ? "暗影斩杀" : "连斩乱舞";
           addLog(`${cname} 施放 ${skLabel}（${p.dmg ?? 0} 伤害）`);
@@ -1138,7 +1089,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
-    resetCues();
+    resetCues(); clearHits();
     combat.init(state, hooks); // 战斗运行时按新档重开
     saveGame(state);
     refreshUI();
@@ -1150,7 +1101,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
-    resetCues();
+    resetCues(); clearHits();
     combat.init(state, hooks);
     saveGame(state);
     refreshUI();
@@ -1384,7 +1335,7 @@ const actions = {
         state.floor = Math.max(1, Math.floor(Number(state.floor) || 1)) + step;
         state.killsOnFloor = 0;
         state.bestFloor = Math.max(state.bestFloor || 1, state.floor);
-        resetCues();
+        resetCues(); clearHits();
         combat.init(state, hooks);
         sfx.levelup();
         outcome = `跃迁至第 ${state.floor} 层 · ${floorName(state.floor)}`;
@@ -1420,7 +1371,7 @@ const actions = {
       `第 ${sum.prestigeCount} 次凯旋：自第 ${sum.prevFloor} 层携回 ${sum.embersGained} 灵魂余烬（保留 ${sum.keptItems} 件装备）`,
     );
     syncHeroSkillUnlocks(state);
-    resetCues();
+    resetCues(); clearHits();
     combat.init(state, hooks);
     themedFloor = state.floor;
     applyTheme(themeForFloor(state.floor), true);
@@ -1652,6 +1603,9 @@ function render() {
   ctx.fillStyle = themeObj ? themeObj.bg : BG_CSS;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+  const kick = recoil();
+  dx += Math.round(kick * 4);
+  dy -= Math.round(kick * 2);
   const hdBg = !classic;
   const { blaze: fire, progress, warcry } = combat.guardState();
   const heroOffset = debugScene || combat.view.companions?.length ? 34 : 0;
@@ -1727,11 +1681,11 @@ function render() {
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
-      drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + (mv.flash>0?3:0), mv.y - enterHop - fly, {
+      drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
         leap: Math.sin(Math.PI * (enemyRush/.25)**2),
         tilt: windup*.1,
         alpha: mv.alpha,
-        flash: mv.flash,
+        flash: kick > .28 ? kick : 0,
         scaleY: 1 + breath,
         scaleX: 1 - breath * 0.6,
       });
@@ -1795,6 +1749,7 @@ function render() {
   ctx.drawImage(fxCanvas, dx, dy, VIEW_W, VIEW_H);
   ctx.restore();
   foreground(ctx,fire);
+  drawHits(ctx);
 
   // ⑥ 换层雾色过渡：整屏向主题 fogColor 的正弦薄雾（0.5s，中段最浓）
   if (sweepT > 0) {
@@ -1842,6 +1797,10 @@ function tick(now) {
 
   enemyRush = Math.max(0,enemyRush-dt);
   advanceCues(dt);
+  advanceHits(dt,hit=>{
+    soundContact(hit);
+    if(hit.crit && !hit.party)cue("crit");
+  });
   updateFx(dt);
   if (shakeT > 0) shakeT -= dt;
 

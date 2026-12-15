@@ -533,7 +533,7 @@ function dealToMonster(dmg, source, evt, extra) {
   view.monster.flash = FLASH_TIME;
   pushDps(v, source);
   const dead = monster.hpNow <= 0;
-  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, ...(extra || {}) });
+  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, ...(extra || {}) });
   if (dead) onKill();
   return dead;
 }
@@ -1016,7 +1016,7 @@ function heroStrike(mult, source, opts = {}) {
   if (ex && monster.maxHp > 0 && monster.hpNow / monster.maxHp <= ex.threshold) {
     dmg = Math.max(1, Math.round(dmg * (1 + ex.bonus)));
   }
-  dealToMonster(dmg, source, r.crit ? "crit" : "hit", { skillId: opts.skillId });
+  dealToMonster(dmg, source, r.crit ? "crit" : "hit", { skillId: opts.skillId, counter: opts.counter });
   // 命中/暴击 hook（击杀后不再追加：DoT 与 proc 对尸体无意义）
   if (phase === "fight") {
     onStrikeHooks(dmg, mods);
@@ -1073,10 +1073,10 @@ export function counter(style) {
   if (mend) healHero(Math.ceil(S.hero.maxHp * 0.06), collectMods());
   setHeroAnim("atk", HERO_SWING_TIME);
   emit("counter", { surge, mend, exposed: g.exposed });
-  heroStrike(mend ? 1 : 2.2, "attack");
+  heroStrike(mend ? 1 : 2.2, "attack", { counter: true });
   // A boss opens its guard every third swing. Never hit a replacement target.
   if (g.exposed && phase === "fight") {
-    dealToMonster(Math.ceil(monster.maxHp * 0.05), "attack", "lightning");
+    dealToMonster(Math.ceil(monster.maxHp * 0.05), "attack", "lightning", { breach: true });
   }
 }
 

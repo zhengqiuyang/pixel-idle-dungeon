@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {queueHit,clearHits,advanceHits,drawHits,describeHit,recoil} from '../js/impact.js';
+const base={source:'attack',attack:100,dmg:100};
+const normal=describeHit('hit',base);
+const critical=describeHit('crit',{...base,dmg:200});
+assert(critical.power>normal.power);
+assert.equal(normal.power,describeHit('hit',{...base,attack:1e8,dmg:1e8}).power);
+const contacts=[],numbers=[];
+function tick(dt){
+  advanceHits(dt,h=>contacts.push(h));
+  numbers.length=0;
+  const ctx=new Proxy({fillText:(t,x,y)=>{if(y===0)numbers.push(t)}}, {get:(o,k)=>o[k]??(()=>({addColorStop(){}}))});
+  drawHits(ctx);
+}
+queueHit('hit',base);
+tick(.05);
+assert.equal(contacts.length+numbers.length,0);
+tick(.031);
+assert.equal(contacts.length,1);
+assert.deepEqual(numbers,['100']);
+assert(recoil()>0);
+tick(.8);
+assert.equal(numbers.length,0);
+assert.equal(recoil(),0);
+queueHit('crit',{...base,dmg:220,counter:true});
+queueHit('lightning',{...base,dmg:350,breach:true});
+tick(.14);
+assert.equal(numbers.length,0);
+tick(.011);
+assert.equal(contacts.length,2);
+assert(numbers.includes('220!') && numbers.includes('350'));
+assert.equal(contacts.at(-1).power,1);
+queueHit('hit',base);
+clearHits();
+tick(.2);
+assert.equal(numbers.length,0);
+assert.equal(contacts.length,2);
+console.log('Impact timing, relative power, combined strike and reset passed');

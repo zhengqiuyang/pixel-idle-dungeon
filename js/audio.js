@@ -45,7 +45,7 @@ export function initAudio() {
         bus.connect(limiter);
         if (id === 'rewards') continue;
         const echo=ctx.createDelay();
-        echo.delayTime.value=id==='party'?.116:.073;
+        echo.delayTime.value=id==='party' ? .116:.073;
         const wet=ctx.createGain();
         wet.gain.value=.13;
         bus.connect(echo).connect(wet).connect(limiter);
@@ -106,12 +106,11 @@ function kit(id,now){
 
 // Each cue owns its cooldown. Repeated UI events and simultaneous loot do not stack.
 const cues={
-  hit: ['battle',.07,k=>{k.wind();k.impact(.077,.82);k.ring(590*k.pitch,.064,.08)}],
-  crit: ['battle',.09,k=>{k.wind();k.impact(.074,1.2);k.ring(782*k.pitch,.17,.08)}],
+  swing: ['battle',.06,k=>k.wind(0,.92)],
+  hit: ['battle',.07,k=>k.impact(0,1.2)],
   hurt: ['battle',.14,k=>{k.impact(0,.76);k.play(0,.27,.19,180,65,'triangle')}],
-  parry: ['battle',.16,k=>{k.ring(1175,.24);k.ring(784,.13,.045);k.wind(.055);k.impact(.16)}],
+  parry: ['battle',.16,k=>{k.ring(1175,.24);k.ring(784,.13,.045);k.wind(.055)}],
   early: ['battle',.25,k=>k.play(0,.16,.19,230,116,'triangle')],
-  crack: ['battle',.24,k=>{k.impact(0,1.25);k.impact(.12,.8);k.play(0,.68,.46,740,75,'lowpass')}],
   shield: ['battle',.3,k=>{k.ring(660,.16);k.ring(988,.13,.09)}],
   warcry: ['battle',.4,k=>k.chord([110,165,220],.064,.16)],
   boss: ['battle',1,k=>{k.impact();k.play(0,.85,.42,98,69,'triangle',.09);k.play(.16,.9,.29,147,104,'triangle',.12)}],
@@ -131,7 +130,37 @@ export const sfx=Object.fromEntries(Object.entries(cues).map(([id,[bus,gap,rende
   if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
   const t=ctx.currentTime;
   if(t-(last.get(id)??-Infinity)<gap)return;
-  if((id==='hit'||id==='crit') && t-(last.get('parry')??-Infinity)<.05)return;
   last.set(id,t);
   render(kit(bus,t));
 }]));
+
+// The same normalized energy drives the on-screen burst and all audio layers.
+// One transient per bus per short window keeps simultaneous procs intelligible.
+export function soundContact({power,party,crit,tick}){
+  const bus=party?'party':'battle';
+  if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
+  const t=ctx.currentTime, key='contact-'+bus;
+  const prev=last.get(key);
+  if(prev && t-prev.t<(party ? .065:.034) && power<=prev.power)return;
+  last.set(key,{t,power});
+  const k=kit(bus,t);
+  if(tick){
+    k.play(0,.062,.12,1300,310,'bandpass',.001);
+    return;
+  }
+  const f=power, pitch=k.pitch*(1.16-.34*f);
+  // Fast crack and midrange punch remain audible on small speakers.
+  k.play(0,.067,.48+.54*f,5200*pitch,720,'lowpass',.001);
+  k.play(0,.135,.27+.39*f,385*pitch,93,'triangle',.0015);
+  k.play(.004,.18+.19*f,.25+.63*f,167*pitch,51,'sine',.003);
+  k.play(.013,.14+.16*f,.25+.42*f,2300,170,'bandpass',.009);
+  if(f>.55){
+    k.play(.038,.39,.38*f,93,38,'sine',.018);
+    k.play(.04,.39,.58*f,1050,110,'lowpass',.013);
+    for(let i=0;i<4;i++){
+      const delay=.02+.024*i;
+      k.play(delay,.06+.022*i,.18*f,(3400-i*450)*pitch,800,'bandpass',.001);
+    }
+  }
+  if(crit || f>.7)k.ring((crit?1240:825)*pitch,.12*f,.006);
+}
