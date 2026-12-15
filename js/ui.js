@@ -88,6 +88,8 @@ let lastBossKey = null;   // 上一次弹过气泡的 Boss 标识
 const HUD_POLL_MS = 100;      // HUD 数据拉取周期（契约）
 const BUY_MAX_COUNT = 10000;  // MAX 档传给 buyUpgrade 的批量上限（内层会按金币/上限截停）
 
+import {skillTree,archive,gearIcon,setSummary} from './grimoire.js';
+import {spare,sets} from './builds.js';
 import { jobs, forms, equipmentForm } from './jobs.js';
 import { paintPortrait } from './regalia.js';
 const TAB_DEFS = [
@@ -635,7 +637,12 @@ function buildPanel(panel) {
     R.forms.append(b);
   });
   R.jobRank=el('div','hint');
-  R.paneJob.append(R.jobTitle,R.jobGrid,R.jobInfo,R.forms,R.jobRank);
+  R.skillTree=el('button','btn btn-primary path-open');
+  R.skillTree.onclick=()=>{
+    initAudio();sfx.click();
+    openModal(jobs[C.state.job].name+' · 职业技能树',skillTree(C.state,key=>{act('learnPath',key);refreshUI()}));
+  };
+  R.paneJob.append(R.skillTree,R.jobTitle,R.jobGrid,R.jobInfo,R.forms,R.jobRank);
   R.formLink=el('button','form-link');
   R.formLink.type='button';
   R.formLink.onclick=()=>{R.preview=null;switchTab('job');refreshUI()};
@@ -677,7 +684,11 @@ function buildPanel(panel) {
   sortBar.append(R.invTitle,R.slot,R.order);
   const options=el('details','sell-options');
   options.append(el('summary','','自动出售与清包'),filter,R.filterHint);
-  paneEq.append(R.formLink,R.heroStats,R.eqTitle,R.eqGrid,sortBar,R.invList,options);
+  const openBook=tab=>openModal('深渊藏珍',archive(C.state,id=>{act('trackSet',id);refreshUI()},tab));
+  R.setButton=el('button','btn set-open');
+  R.setButton.onclick=()=>openBook('sets');
+  R.setStatus=el('div','set-status');
+  paneEq.append(R.setButton,R.setStatus,R.formLink,R.heroStats,R.eqTitle,R.eqGrid,sortBar,R.invList,options);
   R.paneEq = paneEq;
 
   // —— 面板③ 小队：余烬余额 + 伙伴招募卡 + 羁绊区 ——
@@ -790,7 +801,9 @@ function buildPanel(panel) {
     setSec.appendChild(row);
   }
   setSec.append(stayLabel, R.btnExport, R.btnImport, R.btnReset, setHint);
-  paneCodex.append(chrSec, R.btnIntro, setSec);
+  R.book=el('button','btn btn-primary book-open');
+  R.book.onclick=()=>openBook('unique');
+  paneCodex.append(R.book,chrSec, R.btnIntro, setSec);
   R.paneCodex = paneCodex;
 
   panel.append(paneUp, R.paneJob, paneEq, paneParty, paneExp, paneCodex);
@@ -886,6 +899,14 @@ function bindEvents() {
     initAudio();
     const uid = btn.dataset.uid;
     const isEquip = btn.dataset.act === 'equip';
+    const item=C.state.inventory.find(it=>it.uid===uid);
+    if(!isEquip&&(item?.uniqueId||item?.setId)){
+      const wrap=el('div','modal-form');
+      wrap.append(el('p','',item.name+' 将从背包移除，图鉴记录保留。'));
+      const ok=el('button','btn btn-danger','确认出售 · '+fmtNum(item.value)+' 金币');
+      ok.onclick=()=>{act('sellItem',uid);closeModal();refreshUI()};
+      wrap.append(ok);openModal('出售珍藏装备',wrap);return;
+    }
     const res = safeCall(() => (isEquip ? act('equipItem', uid) : act('sellItem', uid)));
     if (res === false) sfx.fail();
     else if (isEquip) sfx.click();
@@ -1434,6 +1455,10 @@ function renderUpgrades(s) {
 }
 
 function renderJobs(s){
+  const left=spare(s);
+  R.skillTree.textContent='✦ 职业技能树　·　'+(left?'可分配 '+left+' 点':'查看流派')+'　›';
+  R.setButton.textContent='套装图鉴　·　'+(sets[s.focusSet]?'追踪 '+sets[s.focusSet][0]:'选择追踪目标')+'　›';
+  R.book.textContent='深渊藏珍　·　已收录 '+s.collection.length+' 件　›';
   const {points,tier}=equipmentForm(s.equipped);
   const shown=R.preview??tier;
   const id=s.job, job=jobs[id];
@@ -1461,7 +1486,7 @@ function compareGear(item){
   for(const [title,it] of [['当前装备',current],['背包装备',item]]){
     const column=el('section','gear-detail');
     column.dataset.quality=it?.uniqueId?4:rarityOf(it?.rarity);
-    column.append(el('small','',title),glyph(slotArt[item.slot],'gear-emblem'));
+    column.append(el('small','',title),gearIcon(it,glyph(slotArt[item.slot],'gear-emblem')));
     if(it){
       column.append(el('strong',itemNameClass(it),it.name),el('span','',it.uniqueId?'暗金':RARITY_NAMES[rarityOf(it.rarity)]),
         el('div','',statsText(it)),el('div','affix-line',affixesText(it)),el('div','flavor',flavorOf(it)));
@@ -1474,7 +1499,7 @@ function compareGear(item){
   change.append(el('span','','穿戴后 · '+forms[tier]));
   const equip=el('button','btn btn-primary','装备 '+item.name);
   equip.onclick=()=>{act('equipItem',item.uid);closeModal();refreshUI()};
-  wrap.append(change,equip);
+  wrap.append(change,setSummary(C.state,{...C.state.equipped,[item.slot]:item}),equip);
   openModal(SLOT_NAMES[item.slot]+'对比',wrap);
 }
 
@@ -1501,7 +1526,7 @@ function renderEquipment(s) {
   const selTier = Math.max(1, Math.min(3, Number(R.filterSel.value) || 1));
   let junkCount = 0;
   for (const it of inv) {
-    if (!it || !it.uid || it.uniqueId) continue;
+    if (!it || !it.uid || it.uniqueId || it.setId) continue;
     if (rarityOf(it.rarity) < selTier) junkCount++;
   }
   const junkSig = `${selTier}|${junkCount}|${hasAction('sellJunk') ? 1 : 0}`;
@@ -1534,6 +1559,7 @@ function renderEquipment(s) {
   const eqSig = sigOf([equipped, inv,R.slot.value,R.order.value]);
   if (eqSig === R.eqSig) return;
   R.eqSig = eqSig;
+  R.setStatus.replaceChildren(setSummary(s));
 
   // 已装备 4 部位概览（暗金名称呼吸微光；M3：副词条行随属性行展示）
   R.eqGrid.innerHTML = '';
@@ -1550,7 +1576,7 @@ function renderEquipment(s) {
     cell.appendChild(el('div', 'eq-slot', SLOT_NAMES[slot] || slot));
     const it = equipped[slot];
     cell.classList.toggle('vacant',!it);
-    cell.prepend(glyph(slotArt[slot],'item-art'));
+    cell.prepend(gearIcon(it,glyph(slotArt[slot],'item-art')));
     if(it)cell.dataset.quality=it.uniqueId?4:rarityOf(it.rarity);
     if (it && it.name) {
       const line = el('div', 'eq-item');
@@ -1608,6 +1634,7 @@ function renderEquipment(s) {
 
     // 暗金风味文案（narrative.UNIQUE_FLAVOR）
     const flavor = flavorOf(it);
+    if(it.setId)info.append(el('div','set-name','套装 · '+sets[it.setId][0]));
     if (flavor) info.appendChild(el('div', 'flavor', flavor));
 
     const after=equipmentForm({...equipped,[it.slot]:it}).tier;
@@ -1629,7 +1656,7 @@ function renderEquipment(s) {
     inspect.type='button';
     inspect.title='对比装备 · '+it.name;
     inspect.setAttribute('aria-label',inspect.title);
-    inspect.append(glyph(slotArt[it.slot],'item-art'));
+    inspect.append(gearIcon(it,glyph(slotArt[it.slot],'item-art')));
     inspect.onclick=()=>compareGear(it);
     row.append(inspect,info,ops);
     R.invList.appendChild(row);
@@ -1877,6 +1904,7 @@ function renderSettings(s) {
 
 /** 标签红点：装备=背包有更强装备；小队=有伙伴满足招募条件；远征=待选遗物/奇遇或当前层≥10 */
 function renderDots(s) {
+  R.tabBtns.job.classList.toggle('has-dot',spare(s)>0);
   R.tabBtns.eq.classList.toggle('has-dot', hasStrongerEquip(s));
   const partyDot = PARTY_ORDER.some((id) => canRecruitCompanion(id, s));
   if (R.tabBtns.party) R.tabBtns.party.classList.toggle('has-dot', partyDot);
@@ -1913,6 +1941,7 @@ export function refreshUI() {
   if (!R || !C) return;
   const s = C.state || {};
 
+  R.mBody?.firstElementChild?.refresh?.();
   renderTopbar(s);
   renderUpgrades(s);
   renderJobs(s);
@@ -1945,6 +1974,7 @@ function openModal(title, bodyNode) {
   R.mTitle.textContent = title;
   R.mBody.innerHTML = '';
   R.mBody.appendChild(bodyNode);
+  R.mBody.parentElement.scrollTop=0;
   R.overlay.classList.remove('hidden');
 }
 
@@ -2290,7 +2320,7 @@ export function showOfflineModal(gains) {
         el(
           'span',
           'offline-item-sub',
-          `${RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'} ${statsText(it)} 售价${fmtNum(it.value)}`,
+          `${it.uniqueId?'暗金':RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'} ${statsText(it)} 售价${fmtNum(it.value)}`,
         ),
       );
       const ax = affixesText(it); // M3：离线掉落弹窗同步展示副词条

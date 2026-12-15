@@ -45,6 +45,7 @@ import { drawSprite } from "./sprites.js";
 import { BALANCE, floorName, RARITY_NAMES, SLOT_NAMES, UPGRADES, rollItem } from "./data.js";
 import { themeForFloor } from "./themes.js";
 import { queueHit, advanceHits, drawHits, recoil, clearHits } from "./impact.js";
+import { showDrop, dropSpeed, drawDrop, retinue, flourish, paintProcs, resetLoot } from "./spectacle.js";
 import { stageEvent, resetStage, pausedFrame, camera, ritual, special, stageHUD } from "./stage.js";
 import { updateMusic, initAudio, setMuted, sfx, soundContact } from "./audio.js";
 import { initUI, refreshUI, addLog, showOfflineModal, showIntroModal } from "./ui.js";
@@ -72,7 +73,6 @@ import * as coinCollect    from "../vendor/pixelfx/src/fx/ui/coin-collect.js";
 import * as poofFx         from "../vendor/pixelfx/src/fx/spawn/poof.js";
 import * as spawnPortal    from "../vendor/pixelfx/src/fx/spawn/spawn-portal.js";
 import * as xpOrb          from "../vendor/pixelfx/src/fx/pickups/xp-orb.js";
-import * as lootBeam       from "../vendor/pixelfx/src/fx/pickups/loot-beam.js";
 import * as torchFx        from "../vendor/pixelfx/src/fx/fire/torch.js";
 import * as burningFx      from "../vendor/pixelfx/src/fx/status/burning.js";
 import * as bleedingFx     from "../vendor/pixelfx/src/fx/status/bleeding.js";
@@ -702,6 +702,7 @@ let guardUI;
 let enemyRush=0;
 function handleEvent(type, p) {
   stageEvent(type,p);
+  flourish(type,p);
   if(type==="enemyStrike") enemyRush=.25;
   if(type==="ascend" || type==="bossArt"){
     sfx.omen();
@@ -761,10 +762,9 @@ function handleEvent(type, p) {
       break;
     }
 
-    case "drop": // 掉落光柱（loop，2.2s 后渐出）+ 音效 + 日志
-      spawnFx(lootBeam, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 2.2 });
-      sfx.drop();
-      addLog(`获得装备：${p.item.name}（${RARITY_NAMES[p.item.rarity] ?? "?"}·${SLOT_NAMES[p.item.slot] ?? "?"}）`);
+    case "drop":
+      showDrop(p.item,p.first);
+      addLog(`获得装备：${p.item.name}（${p.item.uniqueId?"暗金":RARITY_NAMES[p.item.rarity] ?? "?"}·${SLOT_NAMES[p.item.slot] ?? "?"}）`);
       break;
 
     case "autosell": // 智能过滤自动出售（combat.onKill 消费 lootFilter.autoSellBelow：
@@ -927,8 +927,7 @@ function handleEvent(type, p) {
 
     // ---- M5 遗物与奇遇事件 ----
     case "relicQueued":
-      spawnFx(lootBeam, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 2.2 });
-      sfx.drop();
+      // Boss 的必掉装备已负责光柱和提示音。
       addLog(`获得遗物抉择！点击画布右上角宝石角标抽取（待选 ×${p.count ?? 1}）`);
       break;
 
@@ -962,7 +961,7 @@ function sweepInventoryBelow(tier) {
   for (const it of state.inventory) {
     if (!it) continue;
     const rar = Math.min(3, Math.max(0, Math.floor(Number(it.rarity) || 0)));
-    if (rar < tier && !it.uniqueId) {
+    if (rar < tier && !it.uniqueId && !it.setId) {
       soldCount += 1;
       soldGold += Math.max(1, Math.floor(Number(it.value) || 0));
     } else {
@@ -986,7 +985,21 @@ function findUpgrade(id) {
 import { jobs,equipmentForm,forms } from './jobs.js';
 import { drawArts,drawCharge } from './regalia.js';
 
+import {learn,sets,discover} from './builds.js';
 const actions = {
+  learnPath(key){
+    if(!learn(state,key))return;
+    computeDerived(state);
+    if(combat.view.phase==='heroDead')state.hero.hpNow=0;
+    sfx[state.job]();
+    saveGame(state);
+  },
+  trackSet(id){
+    if(id!==null&&!Object.hasOwn(sets,id))return;
+    state.focusSet=id;
+    sfx.click();
+    saveGame(state);
+  },
   changeJob(id){
     if(!Object.hasOwn(jobs,id)||state.job===id)return;
     state.job=id;
@@ -1118,7 +1131,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
-    resetCues(); clearHits(); resetStage();
+    resetCues(); clearHits(); resetStage(); resetLoot();
     combat.init(state, hooks); // 战斗运行时按新档重开
     saveGame(state);
     refreshUI();
@@ -1130,7 +1143,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
-    resetCues(); clearHits(); resetStage();
+    resetCues(); clearHits(); resetStage(); resetLoot();
     combat.init(state, hooks);
     saveGame(state);
     refreshUI();
@@ -1302,11 +1315,11 @@ const actions = {
       }
       case "freeItem": {
         const wantEpic = typeof eff.value === "string" && eff.value.includes("史诗");
-        let item = rollItem(state.floor, wantEpic);
-        if (wantEpic && item.rarity < 2) item = rollItem(state.floor, true);
+        let item = rollItem(state.floor, wantEpic,state.focusSet);
+        if (wantEpic && item.rarity < 2) item = rollItem(state.floor, true,state.focusSet);
         state.inventory.push(item);
-        sfx.drop();
-        outcome = `获得装备：${item.name}（${RARITY_NAMES[item.rarity] ?? "?"}·${SLOT_NAMES[item.slot] ?? "?"}）`;
+        handleEvent('drop',{item,first:discover(state,item)});
+        outcome = `获得装备：${item.name}（${item.uniqueId?"暗金":RARITY_NAMES[item.rarity] ?? "?"}·${SLOT_NAMES[item.slot] ?? "?"}）`;
         break;
       }
       case "trapDamage": {
@@ -1364,7 +1377,7 @@ const actions = {
         state.floor = Math.max(1, Math.floor(Number(state.floor) || 1)) + step;
         state.killsOnFloor = 0;
         state.bestFloor = Math.max(state.bestFloor || 1, state.floor);
-        resetCues(); clearHits(); resetStage();
+        resetCues(); clearHits(); resetStage(); resetLoot();
         combat.init(state, hooks);
         sfx.levelup();
         outcome = `跃迁至第 ${state.floor} 层 · ${floorName(state.floor)}`;
@@ -1400,7 +1413,7 @@ const actions = {
       `第 ${sum.prestigeCount} 次凯旋：自第 ${sum.prevFloor} 层携回 ${sum.embersGained} 灵魂余烬（保留 ${sum.keptItems} 件装备）`,
     );
     syncHeroSkillUnlocks(state);
-    resetCues(); clearHits(); resetStage();
+    resetCues(); clearHits(); resetStage(); resetLoot();
     combat.init(state, hooks);
     themedFloor = state.floor;
     applyTheme(themeForFloor(state.floor), true);
@@ -1661,6 +1674,7 @@ function render() {
 
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
   behind(ctx,nowSec,fire,classic ? 0 : heroOffset);
+  retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
   let usedFallback = false;
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
@@ -1790,6 +1804,7 @@ function render() {
   if(!classic)drawArts(ctx,state,220+heroOffset,g);
   special(ctx,220+heroOffset,mouth);
   ctx.restore();
+  paintProcs(ctx,g,220+(classic?0:heroOffset));
   drawHits(ctx);
   stageHUD(ctx,g);
   if(!classic&&!debugScene)drawCharge(ctx,state,g);
@@ -1801,6 +1816,7 @@ function render() {
     ctx.fillStyle = `rgba(${fr},${fg},${fb},${s.toFixed(3)})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
+  drawDrop(ctx);
 }
 
 if (!debugScene) guardUI = mountGuard(state);
@@ -1813,7 +1829,7 @@ function tick(now) {
   last = now;
 
   if (!debugScene) {
-    combat.update(dt);
+    combat.update(dt*dropSpeed(combat.view.phase));
     updateMusic(combat.guardState());
     guardUI?.update();
     // 怪物生成瞬间（phase 进入 enter）→ 行军视差

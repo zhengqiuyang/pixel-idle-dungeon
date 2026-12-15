@@ -210,7 +210,7 @@ const SLOT_BASE = {
   trinket: { crit: 1.2, aspd: 2.5 },
 };
 
-const ITEM_NAMES = {
+export const ITEM_NAMES = {
   weapon:  ["铁剑", "精钢长剑", "淬火之刃", "屠龙利刃"],
   head:    ["布帽", "硬皮盔", "骑士头盔", "龙骨冠"],
   armor:   ["粗布甲", "硬皮甲", "秘银锁甲", "圣龙铠"],
@@ -274,7 +274,7 @@ export function rollAffixes(rarity) {
 }
 
 // ---------------------------------------------------------------------------
-// 传说暗金（M3 刷宝）：12 件，id 与 narrative.UNIQUE_FLAVOR 的键完全一致
+// 传说暗金（M3 刷宝）：17 件，id 与 narrative.UNIQUE_FLAVOR 的键完全一致
 // （ui.js flavorOf 按 item.uniqueId → UNIQUE_FLAVOR 渲染暗金风味小字与微光）。
 // baseStats 为第 1 层口径的固定基准（= 部位基准 × UNIQUE_STAT_MULT(6)，高于
 // 传说 4.5）；rollItem 落地时按层数缩放（武器/防具 ITEM_FLOOR_GROWTH、饰品
@@ -304,7 +304,9 @@ export function rollAffixes(rarity) {
 //     hpCostOnCrit    每次暴击自损 value × 最大生命（0.02 = 2%）
 //     cheatDeath      致命伤时原地满血复活 value 次（每场 Boss 战限 1 次，战斗层计数）
 // ---------------------------------------------------------------------------
+import {sets,relics as mythics} from './builds.js';
 export const UNIQUES = [
+  ...mythics.map(([id,name,slot,baseStats])=>({id,name,slot,baseStats,hooks:[]})),
   {
     id: "thunderDawn", name: "雷霆破晓", slot: "weapon",
     baseStats: { atk: 12 },
@@ -404,13 +406,16 @@ export function uniqueById(id) {
 
 /** 掉落一件装备：属性 = 部位基准 × 品质倍率 × 层数缩放 × 单件浮动(±15%)；
  *  副词条按品质随机 0~3 条（rollAffixes）；传说品质 12% 产出暗金（rollUniqueItem） */
-export function rollItem(floor, isBoss) {
+export function rollItem(floor, isBoss, focus=null) {
   const f = Math.max(1, Math.floor(Number(floor) || 1));
   const rarity = rollRarity(!!isBoss);
   if (rarity === 3 && Math.random() < BALANCE.UNIQUE_CHANCE) return rollUniqueItem(f);
 
   const slot = SLOT_KEYS[Math.floor(Math.random() * SLOT_KEYS.length)];
   const variance = 0.85 + Math.random() * 0.3;
+  const pool=Object.keys(sets);
+  const setId=rarity>=1 && Math.random()<(isBoss?.65:.25)
+    ? (Object.hasOwn(sets,focus)?focus:pool[Math.floor(Math.random()*pool.length)]) : null;
   const stats = buildStats(slot, RARITY_STAT_MULT[rarity], f, variance);
   const value = Math.max(
     1,
@@ -419,7 +424,7 @@ export function rollItem(floor, isBoss) {
   return {
     uid: makeUid(),
     slot,
-    name: ITEM_NAMES[slot][rarity],
+    ...(setId?{setId,name:sets[setId][0]+' · '+SLOT_NAMES[slot]}:{name:ITEM_NAMES[slot][rarity]}),
     rarity,
     stats,
     value,
@@ -446,7 +451,7 @@ function buildStats(slot, mult, f, variance) {
 }
 
 /** 暗金落地：baseStats × 层数缩放（无浮动）、售价 ×UNIQUE_VALUE_MULT、affixes 恒空 */
-function rollUniqueItem(f) {
+export function rollUniqueItem(f) {
   const u = UNIQUES[Math.floor(Math.random() * UNIQUES.length)];
   const scale = Math.pow(u.slot === "trinket" ? ITEM_TRINKET_FLOOR_GROWTH : ITEM_FLOOR_GROWTH, f - 1);
   const stats = {};
@@ -499,11 +504,11 @@ export function estimateOffline(heroDps, floor, elapsedSec) {
 }
 
 /** 离线随机掉落：按 DROP_CHANCE 逐杀判定，最多 OFFLINE_DROP_CAP 件 */
-export function rollOfflineDrops(kills, floor) {
+export function rollOfflineDrops(kills, floor, focus=null) {
   const drops = [];
   const n = Math.max(0, Math.floor(Number(kills) || 0));
   for (let i = 0; i < n && drops.length < BALANCE.OFFLINE_DROP_CAP; i++) {
-    if (Math.random() < BALANCE.DROP_CHANCE) drops.push(rollItem(floor, false));
+    if (Math.random() < BALANCE.DROP_CHANCE) drops.push(rollItem(floor, false, focus));
   }
   return drops;
 }

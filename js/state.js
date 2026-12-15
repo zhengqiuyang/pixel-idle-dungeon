@@ -65,6 +65,7 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // 不进入英雄面板属性，由 combat 里程碑消费 —— 故 state.js 不 import skills.js。
 import { relicMods, talentMods } from "./relics.js";
 
+import {build,cleanPaths,discover,sets} from './builds.js';
 import { jobId, jobs } from "./jobs.js";
 const SLOTS = ["weapon", "head", "armor", "trinket"];
 const PARTY_MEMBERS = ["vera", "irene", "kai"];
@@ -96,7 +97,7 @@ export function newGame() {
     },
     upgrades: { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0 },
     inventory: [],
-    job: "knight",
+    job: "knight",paths:{},collection:[],focusSet:null,dryBoss:0,
     equipped: { weapon: null, head: null, armor: null, trinket: null },
     muted: false,
     lastSaved: Date.now(),
@@ -176,6 +177,7 @@ function sanitizeItem(it) {
     stats,
     value: Math.max(1, Math.floor(toNum(it.value, 1, 1, 1e12))),
     affixes: isUnique ? [] : affixes,
+    ...(!isUnique&&typeof it.setId==='string'&&Object.hasOwn(sets,it.setId)?{setId:it.setId}:{}),
     ...(isUnique ? { uniqueId: uDef.id, uniqueDesc: UNIQUE_FLAVOR[uDef.id] || "" } : {}),
   };
 }
@@ -397,6 +399,14 @@ export function sanitizeState(raw) {
   s.chronicle = sanitizeChronicle(raw.chronicle);
   s.seenIntro = !!raw.seenIntro;
   s.stats = sanitizeStats(raw.stats);
+  s.paths=cleanPaths(s,raw.paths);
+  s.focusSet=typeof raw.focusSet==='string'&&Object.hasOwn(sets,raw.focusSet)?raw.focusSet:null;
+  s.dryBoss=Math.floor(toNum(raw.dryBoss,0,0,4));
+  if(Array.isArray(raw.collection)){
+    const valid=new Set(SLOTS.flatMap(slot=>['legend',...Object.keys(sets)].map(prefix=>prefix+'-'+slot)));
+    s.collection=[...new Set(raw.collection.filter(k=>typeof k==='string'&&(valid.has(k)||uniqueById(k))))];
+  }
+  for(const item of [...s.inventory,...Object.values(s.equipped)])discover(s,item);
   return s;
 }
 
@@ -531,6 +541,10 @@ export function computeDerived(state) {
 
   h.level = lv;
   const job = jobs[jobId(state.job)];
+  const b=build(state);
+  if(b.spin||b.echo)aspdPts+=10;
+  if(b.bolt||b.blade)critPts+=8;
+  if(b.raven>=2)critPts+=10;
   h.atk = Math.max(1, Math.round(atk * job.force));
   h.maxHp = Math.max(1, Math.round(maxHp));
   h.def = Math.max(0, Math.round(def * 10) / 10);
@@ -635,7 +649,7 @@ export function grantOffline(state, elapsedSec) {
   const offlineGold = Math.round(est.gold * offMult);
   const offlineXp = Math.round(est.xp * offMult);
 
-  const rawDrops = kills > 0 ? rollOfflineDrops(kills, state.floor) : [];
+  const rawDrops = kills > 0 ? rollOfflineDrops(kills, state.floor, state.focusSet) : [];
   const tier =
     state.lootFilter && typeof state.lootFilter === "object"
       ? Number(state.lootFilter.autoSellBelow)
@@ -645,12 +659,13 @@ export function grantOffline(state, elapsedSec) {
   let autoSoldGold = 0;
   for (const it of rawDrops) {
     const rar = Math.min(3, Math.max(0, Math.floor(Number(it.rarity) || 0)));
-    if ((tier === 1 || tier === 2 || tier === 3) && rar < tier) {
+    if ((tier === 1 || tier === 2 || tier === 3) && rar < tier && !it.setId && !it.uniqueId) {
       autoSoldCount += 1;
       autoSoldGold += Math.max(1, Math.floor(Number(it.value) || 0));
     } else {
       drops.push(it);
       state.inventory.push(it);
+      discover(state,it);
     }
   }
 

@@ -93,6 +93,8 @@ import {
 } from "./skills.js";
 
 // ---- 场景常量（320x180 帧；美术定位：英雄脚底 (110,150)，怪物脚底 (225,150)）----
+import {build,discover} from './builds.js';
+import {rollUniqueItem} from './data.js';
 import { jobs, jobId } from "./jobs.js";
 export const HERO_X = 110;
 export const MONSTER_X = 225;
@@ -531,7 +533,7 @@ function dealToMonster(dmg, source, evt, extra) {
   let v = Math.max(0, Math.round(Number(dmg) || 0));
   if (v <= 0) return 0;
   let finisher = false;
-  if (evt === "hit" || evt === "crit" || source === "companion") {
+  if (evt === "hit" || evt === "crit" || (source === "companion" && evt!=="proc")) {
     chainTime = 2.4;
     chain++;
     monster.peak = Math.max(chain, monster.peak);
@@ -819,6 +821,14 @@ function advanceFloor() {
 // 重掷）/智能过滤 → 英雄回满血 → 层数推进 → 下一只走入 → v2 统计入账
 // ---------------------------------------------------------------------------
 function onKill() {
+  const b=build(S);
+  if(b.harvester)followers.shades=4;
+  if(b.lich)followers.bones=Math.min(3,followers.bones+1);
+  if(b.glacier&&monDebuff.chillT>0){
+    followers.ice=true;
+    emit("shatter",{});
+  }
+  let first=false;
   const m = monster.data;
   const mods = collectMods();
   const goldBefore = Number(S.gold) || 0;
@@ -852,16 +862,17 @@ function onKill() {
   // 3=史诗以上保留）；null=关闭。装备页过滤栏 UI 直写该字段（ui.js 契约）。
   let item = null;
   if (m.isBoss || Math.random() < BALANCE.DROP_CHANCE) {
-    item = rollItem(S.floor, m.isBoss);
+    item = m.isBoss&&S.dryBoss>=4 ? rollUniqueItem(S.floor) : rollItem(S.floor, m.isBoss,S.focusSet);
+    if(m.isBoss)S.dryBoss=item.uniqueId?0:(S.dryBoss||0)+1;
     const luck = dropLuck(mods);
     if (luck > 0 && item.rarity < 2 && Math.random() < luck) {
-      const rerolled = rollItem(S.floor, m.isBoss);
+      const rerolled = rollItem(S.floor, m.isBoss,S.focusSet);
       if (rerolled.rarity > item.rarity) item = rerolled;
     }
     const tier =
       S.lootFilter && typeof S.lootFilter === "object" ? Number(S.lootFilter.autoSellBelow) : 0;
     const rar = Math.min(3, Math.max(0, Math.floor(Number(item.rarity) || 0)));
-    if ((tier === 1 || tier === 2 || tier === 3) && rar < tier) {
+    if ((tier === 1 || tier === 2 || tier === 3) && rar < tier && !item.setId && !item.uniqueId) {
       const amount = Math.max(1, Math.floor(Number(item.value) || 0));
       const goldBeforeSell = Number(S.gold) || 0;
       S.gold = goldBeforeSell + amount;
@@ -872,6 +883,7 @@ function onKill() {
       item = null; // 已变现：不入背包、不再走 drop 表现
     } else {
       S.inventory.push(item);
+      first=discover(S,item);
     }
   }
 
@@ -881,7 +893,7 @@ function onKill() {
   // 事件（先 kill 后 gold/drop，日志顺序自然；kill.gold 为实际入账供日志取数）
   emit("kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain, peak: monster.peak, breaks: monster.breaks, seconds: BALANCE.BOSS_TIME_LIMIT - bossTimer });
   emit("gold", { amount: goldGain, from: goldBefore });
-  if (item) emit("drop", { item });
+  if (item) emit("drop", { item,first });
 
   // v2 统计（state.stats 契约字段；离线结算同口径）
   if (S.stats && typeof S.stats === "object") {
@@ -938,6 +950,7 @@ function onKill() {
 // Boss 超时：退回上一层重刷
 // ---------------------------------------------------------------------------
 function bossFail() {
+  clearFollowers();
   resetChain();
   emit("bossFail", { x: MONSTER_X, y: GROUND_Y });
   S.floor = Math.max(1, S.floor - 1);
@@ -954,7 +967,9 @@ function heroDown() {
   resetChain();
   swing = 0;
   attempted = false;
-  Object.assign(monster, encounter());
+  const {phoenixUsed,wallUsed}=monster;
+  Object.assign(monster, encounter(),{phoenixUsed,wallUsed});
+  clearFollowers();
   emit("down", {});
   sparks = blaze = 0;
   S.hero.hpNow = 0;
@@ -1028,12 +1043,101 @@ function castSkill(entry) {
 // 直击结算：普攻/技能共用——暴击爆伤乘区、execute 斩杀、暗金 hooks、吸血
 // 返回实际伤害（castSkill 日志取数用）
 // ---------------------------------------------------------------------------
+// Secondary hits never trigger the direct-hit hooks, and delayed hits belong
+// to a single encounter. A lethal pulse cannot spill into the next enemy.
+let followers;
+function clearFollowers(){followers={shades:0,bones:0,ice:false,clock:0}}
+function pulse(id,factor,count=1,source="skill"){
+  if(phase!=="fight")return 0;
+  const amount=Math.ceil(S.hero.atk*factor);
+  for(let i=1;i<count;i++)monster.echoes.push({id,amount,source,delay:i*.135});
+  return dealToMonster(amount,source,"proc",{proc:id});
+}
+function runBuild(dt){
+  const b=build(S);
+  if(!b.harvester)followers.shades=0;
+  if(!b.lich)followers.bones=0;
+  if(followers.ice){
+    followers.ice=false;
+    if(b.glacier)pulse("ice",2);
+  }
+  if(phase!=="fight")return;
+  if(followers.bones && (followers.clock-=dt)<=0){
+    followers.clock=1.5;
+    pulse("bones",.3,followers.bones,"companion");
+  }
+  for(const hit of monster.echoes){
+    if(phase!=="fight")return;
+    hit.delay-=dt;
+    if(hit.delay<=0)dealToMonster(hit.amount,hit.source,"proc",{proc:hit.id});
+  }
+  monster.echoes=monster.echoes.filter(hit=>hit.delay>0);
+  if(monster.poison){
+    monster.poisonTime-=dt;
+    if(monster.poisonTime<=0)monster.poison=0;
+    else if((monster.poisonTick-=dt)<=0){
+      monster.poisonTick=1;
+      pulse("venom",.09*monster.poison,1,"dot");
+    }
+  }
+}
+function addBarrier(fraction){
+  const hp=S.hero.maxHp;
+  heroShieldHp=Math.min(hp*SHIELD_CAP_PCT,heroShieldHp+Math.ceil(fraction*hp));
+  emit("barrier",{});
+}
+function onBuildHit(b,opts,crit,mods,damage){
+  if(b.blood)healHero(Math.ceil(damage*.06),mods);
+  if(b.lava)applyBurn(S.hero.atk*(b.lava>=2?.35:.15),3.1,mods);
+  if(b.venom){
+    monster.poison=Math.min(b.venom>=2?9:5,monster.poison+1);
+    monster.poisonTime=4.1;
+  }
+  if(crit&&b.tempest)pulse("bolt",.45,3);
+  if(crit&&b.bolt>=2)pulse("bolt",.65);
+  if(opts.contact!=null){
+    if(b.harvester&&followers.shades>0){followers.shades--;pulse("blood",.65)}
+    if(b.raven===4)pulse("echo",.55);
+    if(b.echo>=2)pulse("echo",.3);
+    if(b.spin>=2)pulse("spin",.25);
+  }
+  if(!opts.ultimate||phase!=="fight")return;
+  if(b.wall>=2)addBarrier(.06);
+  if(b.dawn===4){addBarrier(.1);pulse("sun",1.2)}
+  if(b.ember===4||b.lava===3)pulse("lava",2,(b.ember===4&&b.lava===3)?2:1);
+  if(b.winter===4||b.ice===3){
+    monster.freeze=1;
+    pulse("ice",(b.winter===4?1.6:0)+(b.ice===3?1.2:0));
+  }
+  if(b.sun>=2)pulse("sun",.8);
+  if(b.sun===3)pulse("sun",.9,2);
+  if(b.blood===3)healHero(Math.ceil(pulse("blood",1.8)*.06),mods);
+  if(b.spin===3)pulse("spin",.55,3);
+  if(b.bolt===3)pulse("bolt",.7,3);
+  if(b.star>=2)pulse("star",1);
+  if(b.star===3)pulse("star",.9,2);
+  if(b.echo===3)pulse("echo",.85,2);
+  if(b.venom===3)pulse("venom",.36*monster.poison);
+  if(b.blade===3&&opts.execute)pulse("blade",1.2);
+}
+
 function heroStrike(mult, source, opts = {}) {
   if (phase !== "fight" || !monster) return 0;
   const m = monster.data;
   const mods = collectMods();
   const atk = Math.max(0, Number(S.hero.atk) || 0) * Math.max(0, mult);
-  const r = rollDamage(atk, effMonDef(m), effCrit(mods)); // critChance 0~1 小数
+  const b=build(S);
+  const execute=opts.ultimate&&b.blade===3&&monster.hpNow<=monster.maxHp*.5;
+  const r = rollDamage(atk, effMonDef(m), execute?1:effCrit(mods));
+  if(b.sun||b.star)r.damage*=b.sun?1.1:1.12;
+  if(b.ember>=2)r.damage*=1.15;
+  if(b.blood>=2&&S.hero.hpNow<S.hero.maxHp*.5)r.damage*=1.4;
+  if(b.blade>=2&&r.crit)r.damage*=1.35;
+  if(b.ice>=2&&monDebuff.chillT>0)r.damage*=1.25;
+  if(b.ice||b.winter>=2||b.glacier){
+    monDebuff.chillT=Math.max(2,monDebuff.chillT);
+    monDebuff.chillPct=Math.max(monDebuff.chillPct,b.glacier?.3:b.winter>=2?.25:.2);
+  } // critChance 0~1 小数
   let dmg = r.damage;
   if (r.crit) dmg = Math.max(1, Math.round(dmg * (1 + critDmgZone(mods))));
   // execute 低血斩杀：目标血线以下加成
@@ -1042,6 +1146,7 @@ function heroStrike(mult, source, opts = {}) {
     dmg = Math.max(1, Math.round(dmg * (1 + ex.bonus)));
   }
   dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { ...opts, job: jobId(S.job) });
+  if(phase==="fight")onBuildHit(b,{...opts,execute},r.crit,mods,dmg);
   // 命中/暴击 hook（击杀后不再追加：DoT 与 proc 对尸体无意义）
   if (phase === "fight") {
     onStrikeHooks(dmg, mods);
@@ -1094,7 +1199,7 @@ const arts = {
   dragon: ["焚天吐息","陨星雨"],
 };
 function encounter() {
-  return { lockFirst:false, enraged:false, minions:0, pulses:0, delay:0, peak:0, breaks:0 };
+  return { echoes:[],freeze:0,poison:0,poisonTime:0,poisonTick:1,phoenixUsed:false,wallUsed:false,lockFirst:false, enraged:false, minions:0, pulses:0, delay:0, peak:0, breaks:0 };
 }
 function resetChain() { chain = chainTime = charge = 0; }
 function bossArt() {
@@ -1107,6 +1212,7 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
+    bones:followers?.bones||0,shades:followers?.shades||0,freeze:active?monster.freeze:0,poison:active?monster.poison:0,
     chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
     enemy: monster?.data.id, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
@@ -1185,6 +1291,8 @@ function monsterAttack() {
 }
 
 function receiveStrike(dmg, mods, m) {
+  const b=build(S);
+  dmg=Math.max(1,Math.round(dmg*(b.wall?.9:1)*(b.dawn>=2?.88:1)));
   // 护盾优先吸收（圣火护盾/暴击护盾/治疗溢出护盾共用池）
   const absorbed = Math.min(heroShieldHp, dmg);
   if (absorbed > 0) heroShieldHp -= absorbed;
@@ -1200,11 +1308,27 @@ function receiveStrike(dmg, mods, m) {
     emit("poison", { x: MONSTER_X, y: GROUND_Y }); // 毒蘑菇攻击时施加 3 秒中毒
   }
   if (S.hero.hpNow <= 0) {
+    if(b.phoenix&&!monster.phoenixUsed){
+      monster.phoenixUsed=true;
+      S.hero.hpNow=S.hero.maxHp;
+      pulse("phoenix",3);
+      return;
+    }
+    if(b.wall===3&&!monster.wallUsed){
+      monster.wallUsed=true;
+      S.hero.hpNow=Math.ceil(S.hero.maxHp*.3);
+      pulse("wall",1.6);
+      return;
+    }
     if (tryCheatDeath()) return;   // 免死：满血原地复活，继续战斗（次数耗尽则阵亡）
     heroDown();
     return;
   }
   // 反伤（英雄存活时结算）：护盾反伤/荆棘/暗金 reflect、thorns；可击杀怪物
+  if(b.thorn){
+    const amount=dmg*.25+S.hero.atk*((b.thorn>=2?.5:0)+(b.thorn===3?1.2:0));
+    dealToMonster(Math.ceil(amount),"skill","proc",{proc:"thorn"});
+  }
   const rp = reflectPct(mods);
   if (rp > 0) {
     const refl = Math.max(1, Math.round(dmg * rp));
@@ -1433,6 +1557,7 @@ export function triggerBossRush() {
 // 生命周期
 // ---------------------------------------------------------------------------
 export function init(state, h) {
+  clearFollowers();
   S = state || null;
   hooks = h || null;
   phase = "idle";
@@ -1595,6 +1720,8 @@ export function update(dt) {
           break;
         }
       }
+      runBuild(dt);
+      if(phase!=="fight")break;
       tickDots(dt);             // 灼烧/流血每秒跳（可击杀切阶段）
       tryCastSkills();          // 技能自动释放（冷却转好 + 战术放行）
       updateCompanionsFight(dt); // 伙伴攻击与技能（M4）
@@ -1606,7 +1733,8 @@ export function update(dt) {
       if (phase === "fight") {
         // heroAttack 可能击杀并切换阶段，怪物不再出手
         const chillMul = monDebuff.chillT > 0 ? Math.max(0.1, 1 - monDebuff.chillPct) : 1;
-        monTimer -= dt * chillMul; // chillOnCrit：怪物攻速缓（累积变慢）
+        if(monster.freeze>0)monster.freeze=Math.max(0,monster.freeze-dt);
+        else monTimer -= dt * chillMul; // chillOnCrit：怪物攻速缓（累积变慢）
         if (monTimer <= 0) {
           monsterAttack();
           monTimer += BALANCE.MONSTER_ATTACK_INTERVAL;

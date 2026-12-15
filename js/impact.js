@@ -1,5 +1,6 @@
 // One contact clock for the number, shards, recoil and sound. Combat stays authoritative.
 import { jobs } from "./jobs.js";
+export const procColors={sun:'#fff088',thorn:'#a4ff8a',wall:'#ffdf75',blood:'#ff4162',lava:'#ff702a',spin:'#ffb659',ice:'#83eeff',bolt:'#a8a4ff',star:'#ff955b',venom:'#aeff48',echo:'#c786ff',blade:'#ff659a',bones:'#83ffdb',phoenix:'#ff9724'};
 const pending=[], active=[];
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -11,12 +12,12 @@ export function describeHit(type,p){
   const big=p.counter||p.skillId==='crack'||p.breach;
   const ratio=p.dmg/Math.max(1,p.attack);
   const strength=clamp(.14+.34*Math.log2(1+ratio)+(crit ? .22:0)+(big ? .18:0)+(p.fatal ? .12:0));
-  const weight = tick ? .18 : party ? .56 : (direct || p.breach) ? 1 : .45;
+  const weight = p.proc ? .84 : tick ? .18 : party ? .56 : (direct || p.breach) ? 1 : .45;
   const power = p.finisher ? 1 : p.ultimate ? Math.max(.86,strength) : strength * weight;
-  const accent=p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
+  const accent=p.proc?procColors[p.proc]:p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
     p.id==='vera'||type==='lightning'?'#82bfff':p.id==='kai'||p.kind==='bleed'?'#ff789d':
     type==='reflect'?'#92efaa':tick?'#ff9248':'#ffda92';
-  const title=p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
+  const title=p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
   const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
   return {amount:p.dmg,job:p.job,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};

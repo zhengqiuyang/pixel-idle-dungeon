@@ -202,7 +202,7 @@ export function stageHUD(c,g){
     c.restore();
   }
   if(report&&performance.now()-report.start<2600){
-    ribbon(c,125,report.monster.name+' 已击破  ·  '+report.seconds.toFixed(1)+'s  ·  '+report.peak+' 连击  ·  打断 '+report.breaks+' 次  ·  +'+report.gold+' 金币  ·  +'+report.monster.xp+' 经验','#ffdf88',12);
+    ribbon(c,94,report.monster.name+' 已击破  ·  '+report.seconds.toFixed(1)+'s  ·  '+report.peak+' 连击  ·  打断 '+report.breaks+' 次  ·  +'+report.gold+' 金币  ·  +'+report.monster.xp+' 经验','#ffdf88',12);
   }else if(g.active&&g.boss){
     if(g.exposed)ribbon(c,125,g.move+(g.attempted?'  ·  反击落空':g.ready?'  ·  立即反击！':'  ·  蓄力中'),'#ffaf76',14);
     else if(cueAge('ascend')<1.2)ribbon(c,125,'Ⅱ   狂暴觉醒   ·   '+g.move,'#ff9266',15);

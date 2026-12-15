@@ -188,7 +188,9 @@ export const EVENTS = [
 ];
 
 // 传说级遗物的风味小字（id 必须与遗物表完全一致）
+import {relics as mythics} from './builds.js';
 export const UNIQUE_FLAVOR = {
+  ...Object.fromEntries(mythics.map(([id,,,,desc])=>[id,desc])),
   thunderDawn: "雷声曾在黎明前滚过天空。这是它最后一次响起的形状。",
   bloodOath: "立誓的人早已死去，誓言还在替他流血。",
   emberCommander: "他到死都在下令。如今轮到这枚徽章发号施令。",
