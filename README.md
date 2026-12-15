@@ -19,6 +19,12 @@
 
 直接打开在线试玩页：https://zhengqiuyang.github.io/pixel-idle-dungeon/
 
+### 界面与背包
+
+- 点击角色头像可直达转职。顶栏喇叭控制静音，分组音量在「典籍」中设置。
+- 点击已装备栏的部位可筛选背包，再点一次恢复全部。背包支持按获得时间、品质和售价排序。点击物品图标可以并排对比并换装。
+- 展开「远征纪事」查看最近 12 条战报。手机上的六个面板入口位于反击条下方。
+
 ### 转职与装备外观
 
 在「转职」中点击职业立即切换，保留当前装备、等级、血量和公共技能，重置职业蓄力。战场左下角的菱形记录普攻进度。每第四次普攻自动施放职业绝技。转职选择随角色存档保存，旧档从初火骑士开始。
@@ -122,7 +128,7 @@ flowchart LR
 
 | 文件 | 职责 |
 |---|---|
-| [index.html](index.html) / [css/style.css](css/style.css) | 主页面骨架、画布内嵌像素 HUD 浮层、5 标签面板与弹窗样式 |
+| [index.html](index.html) / [css/sanctum.css](css/sanctum.css) | 主页面、战斗 HUD、六个面板与弹窗样式 |
 | [js/main.js](js/main.js) | `requestAnimationFrame` 主循环、8 主题重着色与视差渲染、`pixelfx` 特效与交互 actions |
 | [js/combat.js](js/combat.js) | 怪物生成、勇者与伙伴技能 AI、12 件暗金 hooks、滚动 10 秒分来源 DPS 统计 |
 | [js/data.js](js/data.js) | 怪物成长曲线、装备与 7 种副词条、12 件传说暗金定义、离线效率估算 |

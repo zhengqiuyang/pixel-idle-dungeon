@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="assets/eclipse/crest.svg">
+  <link rel="preload" as="image" href="assets/eclipse/glyphs.webp">
   <title>余烬深渊 · Ember Abyss</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/guard.css">
   <link rel="stylesheet" href="css/eclipse.css">
+  <link rel="stylesheet" href="css/sanctum.css">
 </head>
 <body>
   <div id="app">
     <!-- 顶栏：金币 / 灵魂余烬 / 层数与层名 / 英雄等级·经验·血量（数值由 js/ui.js 填充） -->
     <header class="topbar px-frame" id="topbar">
-      <div class="brand"><svg viewBox="0 0 20 24" width="36" height="44" shape-rendering="crispEdges" aria-hidden="true">
-        <path fill="#e75030" d="M8 0h4v4h3v6h2V7h2v12h-3v3H4v-3H1V9h3v4h2V8h4V4H8z"/>
-        <path fill="#ffa731" d="M12 6v7h3v-2h1v8h-3v3H6v-3H4v-4h4v-3h2V6z"/>
-        <path fill="#fff1a8" d="M10 14h2v4h2v2h-2v3H8v-2H6v-3h4z"/></svg>
+      <div class="brand">
         <strong>余烬深渊<small>EMBER ABYSS</small></strong></div>
       <div class="tb-box tb-gold" id="tb-gold"></div>
       <div class="tb-box tb-embers" id="tb-embers"></div>
@@ -45,7 +45,7 @@
 
     <!-- 底部战斗日志（行内容由 js/ui.js 的 addLog 追加，保留最近 12 条） -->
     <footer class="log-area px-frame" id="log-area">
-      <div class="log-title">◈ 远征纪事</div>
+      <div class="log-title">远征纪事</div>
       <div class="log-list" id="log-list"></div>
     </footer>
   </div>

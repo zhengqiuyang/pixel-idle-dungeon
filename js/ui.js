@@ -91,12 +91,8 @@ const BUY_MAX_COUNT = 10000;  // MAX 档传给 buyUpgrade 的批量上限（内�
 import { jobs, forms, equipmentForm } from './jobs.js';
 import { paintPortrait } from './regalia.js';
 const TAB_DEFS = [
-  ['up', '⚒', '强化'],
-  ['job', '✦', '转职'],
-  ['eq', '✚', '装备'],
-  ['party', '⚑', '小队'],
-  ['exp', '◈', '远征'],
-  ['codex', '☰', '典籍'],
+  ['up','强化'],['job','转职'],['eq','装备'],
+  ['party','小队'],['exp','远征'],['codex','典籍'],
 ];
 const SLOT_ORDER = ['weapon', 'head', 'armor', 'trinket'];
 const PARTY_ORDER = ['vera', 'irene', 'kai'];
@@ -106,20 +102,15 @@ const STAT_LABELS = { atk: '攻击', hp: '生命', def: '防御', crit: '暴击'
 const FILTER_TIER_NAMES = { 1: '普通及以下', 2: '稀有及以下', 3: '史诗及以下' };
 // 副词条展示词汇（data.AFFIXES 的 name；value 一律 0~1 小数 → ×100 百分比显示）
 const AFFIX_NAMES = new Map(AFFIXES.map((a) => [a.key, a.name]));
-const SKILL_ICONS = { crack: '斩', shield: '盾', warcry: '吼' };
 const TACTIC_LABELS = { auto: '自动', bossOnly: '仅Boss', belowHp: '残血' };
-const emblems = {
-  atk: 'M8 14 18 4 22 2 21 7 11 17 M5 12 13 20 M9 16 3 22 M3 19 6 22',
-  hp: 'M12 21 3 12 Q-2 3 7 3 Q10 3 12 7 Q16 0 21 5 Q25 10 12 21ZM3 12H8L10 9 13 15 15 12H21',
-  def: 'M12 2 21 6 20 15 12 22 4 15 3 6ZM12 3V21M4 7 12 11 20 7',
-  crit: 'M12 1 15 9 23 12 15 15 12 23 9 15 1 12 9 9ZM4 4 7 7 M20 4 17 7 M4 20 7 17 M17 17 20 20',
-  aspd: 'M14 1 4 14H11L9 23 20 9H13ZM2 6H7M17 18H22',
-  crack: 'M3 18 18 3 22 2 21 7 8 20M4 12 12 20M2 22 7 17M14 18 21 14 17 22',
-  shield: 'M12 2 21 6 20 15 12 22 4 15 3 6ZM12 6V17M7 10H17',
-  warcry:'M12 2 17 6 22 4 20 11 16 14 16 19 12 22 8 19 8 14 4 11 2 4 7 6ZM7 9 10 11 M17 9 14 11 M10 17 12 15 14 17',
-};
-function emblem(cls,id) {
-  return elHtml('span',cls,`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="${emblems[id]}"/></svg>`);
+const glyphs=['up','job','eq','party','exp','codex','coin','ember','atk','hp','def','crit','aspd','crack','shield','warcry'];
+const slotArt={weapon:'atk',head:'job',armor:'eq',trinket:'crit'};
+function glyph(id,cls=''){
+  const icon=el('span','glyph '+cls);
+  const n=glyphs.indexOf(id);
+  icon.style.backgroundPosition=(n%4*100/3)+'% '+(Math.floor(n/4)*100/3)+'%';
+  icon.setAttribute('aria-hidden','true');
+  return icon;
 }
 // 怪物特性兜底表（getHudState 未带 tags 时的展示文案；Boss 由 HUD 主动标「首领」）
 const FALLBACK_TRAITS = {
@@ -132,18 +123,6 @@ const RELIC_MAP = new Map(RELICS.map((r) => [r.id, r]));
 const TALENT_MAP = new Map(TALENTS.map((t) => [t.id, t]));
 const RELIC_TAG_MAP = new Map(RELIC_TAGS.map((t) => [t.id, t.name]));
 const BOSS_ID_BY_NAME = new Map(BOSS_ROSTER.map((b) => [b.name, b.id]));
-
-// 像素小图标（内联 SVG，无外部资源）
-const ICON_GEM =
-  '<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' +
-  '<rect x="2" y="0" width="4" height="1" fill="#ffe27a"/><rect x="1" y="1" width="6" height="1" fill="#f5b92c"/>' +
-  '<rect x="0" y="2" width="8" height="2" fill="#f5b92c"/><rect x="1" y="4" width="6" height="1" fill="#d89a1e"/>' +
-  '<rect x="2" y="5" width="4" height="1" fill="#d89a1e"/><rect x="3" y="6" width="2" height="1" fill="#a86e12"/></svg>';
-const ICON_SCROLL =
-  '<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' +
-  '<rect x="1" y="0" width="6" height="1" fill="#8a80a8"/><rect x="1" y="7" width="6" height="1" fill="#8a80a8"/>' +
-  '<rect x="0" y="1" width="8" height="6" fill="#cfc6e8"/><rect x="2" y="2" width="4" height="1" fill="#3a2f52"/>' +
-  '<rect x="2" y="4" width="4" height="1" fill="#3a2f52"/></svg>';
 
 // ---------------------------------------------------------------------------
 // 小工具
@@ -188,6 +167,7 @@ export function fmtNum(n) {
   if (!Number.isFinite(v)) return '0';
   const sign = v < 0 ? '-' : '';
   const a = Math.abs(v);
+  if (a >= 1e15) return sign + a.toExponential(2).replace('e+', 'e');
   if (a >= 1e12) return sign + compactNum(a / 1e12, 'T');
   if (a >= 1e9) return sign + compactNum(a / 1e9, 'B');
   if (a >= 1e6) return sign + compactNum(a / 1e6, 'M');
@@ -219,12 +199,6 @@ function el(tag, cls, text) {
   return n;
 }
 
-/** 带 innerHTML 的元素（本层仅注入常量图标/受控文案，不拼用户数据） */
-function elHtml(tag, cls, html) {
-  const n = el(tag, cls);
-  n.innerHTML = String(html == null ? '' : html);
-  return n;
-}
 
 /** 按 id 取元素；不存在则在 parent 下补建（对 HTML 骨架缺件兜底） */
 function need(parent, id, tag, cls) {
@@ -375,16 +349,16 @@ function buildShell() {
   const app = need(document.body, 'app', 'div', '');
   const top = need(app, 'topbar', 'header', 'topbar px-frame');
 
-  // —— 顶栏：金币 / 余烬 / 层数 / 英雄（等级·经验条·血条） ——
+  // 顶栏与当前职业状态
   const goldBox = need(top, 'tb-gold', 'div', 'tb-box tb-gold');
   goldBox.innerHTML = '';
-  goldBox.append(el('span', 'tb-ico gold-ico'), el('span', 'tb-cap', '金币'));
+  goldBox.append(glyph('coin','tb-ico'), el('span', 'tb-cap', '金币'));
   R.goldVal = el('b', 'tb-num num', '0');
   goldBox.appendChild(R.goldVal);
 
   const emberBox = need(top, 'tb-embers', 'div', 'tb-box tb-embers');
   emberBox.innerHTML = '';
-  emberBox.append(elHtml('span', 'tb-ico ember-ico', ICON_GEM), el('span', 'tb-cap', '余烬'));
+  emberBox.append(glyph('ember','tb-ico'), el('span', 'tb-cap', '余烬'));
   R.emberVal = el('b', 'tb-num num ember-num', '0');
   emberBox.appendChild(R.emberVal);
 
@@ -392,7 +366,15 @@ function buildShell() {
   floorBox.innerHTML = '';
   R.floorVal = el('b', 'tb-floorname', '第 1 层');
   R.floorProg = el('span', 'tb-sub num', '');
-  floorBox.append(R.floorVal, R.floorProg);
+  R.trail=el('span','trail');
+  for(let i=0;i<BALANCE.MONSTERS_PER_FLOOR;i++)R.trail.append(el('i'));
+  const journey=el('div','journey');
+  journey.append(R.trail,R.floorProg);
+  floorBox.append(R.floorVal,journey);
+  R.sound=need(top,'sound','button','sound');
+  R.sound.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/><path class="silent" d="M16 10l5 5m0-5-5 5"/></svg>';
+  R.sound.onclick=()=>R.muteCheck.click();
+  goldBox.title='金币';emberBox.title='灵魂余烬';
 
   const heroBox = need(top, 'tb-hero', 'div', 'tb-box tb-hero');
   heroBox.innerHTML = '';
@@ -409,7 +391,18 @@ function buildShell() {
   const hpBar = el('div', 'bar hp-bar');
   R.hpFill = el('div', 'bar-fill hp-hi');
   hpBar.appendChild(R.hpFill);
-  heroBox.append(lvRow, xpBar, hpRow, hpBar);
+  const portrait=el('button','profile-art');
+  portrait.title='切换职业';
+  portrait.setAttribute('aria-label',portrait.title);
+  portrait.onclick=()=>switchTab('job');
+  R.portrait=el('span','profile-face');
+  portrait.append(R.portrait);
+  R.role=el('strong','role-name');
+  const info=el('div','profile-info');
+  const title=el('div','role-title');
+  title.append(R.role,R.lvVal);
+  info.append(title,hpRow,hpBar,lvRow,xpBar);
+  heroBox.append(portrait,info);
 
   // —— 主区：战斗画布 + 内嵌 HUD（index.html 提供 .stage-frame/#hud，缺件兜底） ——
   const mainArea = need(app, 'main-area', 'main', 'main-area');
@@ -426,11 +419,21 @@ function buildShell() {
   const panel = need(mainArea, 'panel', 'aside', 'panel px-frame');
   panel.innerHTML = '';
   buildPanel(panel);
+  panel.prepend(heroBox);
+  mainArea.insertBefore(R.tabsEl,panel);
 
   // —— 底部战斗日志 ——
   const logArea = need(app, 'log-area', 'footer', 'log-area px-frame');
   if (!logArea.firstChild) logArea.appendChild(el('div', 'log-title', '◈ 远征纪事'));
   R.logList = need(logArea, 'log-list', 'div', 'log-list');
+  mainArea.append(logArea);
+  const more=need(logArea,'history','button','history');
+  more.textContent='展开';
+  more.onclick=()=>{
+    const entries=el('div','journal');
+    for(const item of Array.from(R.logList.children).reverse())entries.append(item.cloneNode(true));
+    openModal('远征纪事 · 最近战报',entries);
+  };
 
   // —— 弹窗骨架（挂 body，不进 #app） ——
   const overlay = el('div', 'modal-overlay hidden');
@@ -525,7 +528,7 @@ function buildHud(hud) {
     btn.type = 'button';
     btn.dataset.skill = entry.id;
     btn.title = `${entry.name}（${entry.desc}）`;
-    btn.append(emblem('hud-skill-ico',entry.id));
+    btn.append(glyph(entry.id,'hud-skill-ico'));
     const cd = el('span', 'hud-skill-cd');
     const cdTxt = el('span', 'hud-skill-cdtxt num', '');
     const tac = el('span', 'hud-skill-tac', '自动');
@@ -545,13 +548,13 @@ function buildHud(hud) {
   R.badgeRelic = el('button', 'badge');
   R.badgeRelic.type = 'button';
   R.badgeRelic.title = '待抉择的遗物（点击抽取或前往远征）';
-  R.badgeRelic.append(elHtml('span', 'badge-ico', ICON_GEM));
+  R.badgeRelic.append(glyph('crit','badge-ico'));
   R.badgeRelicCount = el('span', 'bnum num', '0');
   R.badgeRelic.appendChild(R.badgeRelicCount);
   R.badgeEvent = el('button', 'badge soon');
   R.badgeEvent.type = 'button';
   R.badgeEvent.title = '深渊奇遇（探索推进时随机触发）';
-  R.badgeEvent.append(elHtml('span', 'badge-ico', ICON_SCROLL));
+  R.badgeEvent.append(glyph('exp','badge-ico'));
   R.badgeEventCount = el('span', 'bnum num', '0');
   R.badgeEvent.appendChild(R.badgeEventCount);
   badges.append(R.badgeRelic, R.badgeEvent);
@@ -559,18 +562,20 @@ function buildHud(hud) {
 }
 
 // ---------------------------------------------------------------------------
-// 右侧面板构建：5 标签 + 5 面板
+// 面板导航与六个页面
 // ---------------------------------------------------------------------------
 
 function buildPanel(panel) {
   // 标签页按钮（带红点位）
+  document.getElementById('sections')?.remove();
   const tabs = el('nav', 'tabs');
+  tabs.id='sections';tabs.setAttribute('aria-label','游戏面板');
   R.tabBtns = {};
-  for (const [key, ico, label] of TAB_DEFS) {
+  for (const [key,label] of TAB_DEFS) {
     const b = el('button', 'tab-btn' + (key === 'up' ? ' active' : ''));
     b.type = 'button';
     b.dataset.tab = key;
-    b.append(el('span', 'tico', ico), el('span', 'tlabel', label));
+    b.append(glyph(key,'tico'), el('span', 'tlabel', label));
     b.appendChild(el('i', 'dot'));
     tabs.appendChild(b);
     R.tabBtns[key] = b;
@@ -596,7 +601,9 @@ function buildPanel(panel) {
   skSec.appendChild(el('h3', 'sec-title', '技能解锁'));
   R.skillStatus = el('div', 'skill-status');
   skSec.appendChild(R.skillStatus);
-  paneUp.append(modes, R.upList, skSec);
+  const forge=el('div','forge-head');
+  forge.append(el('h3','sec-title','属性强化'),modes);
+  paneUp.append(forge,R.upList,skSec);
   R.paneUp = paneUp;
   R.paneJob = el('div','pane hidden');
   R.paneJob.id='pane-job';
@@ -660,14 +667,24 @@ function buildPanel(panel) {
   R.eqGrid = el('div', 'equipped-grid');
   R.invTitle = el('h3', 'sec-title', '背包');
   R.invList = el('div', 'inventory');
-  paneEq.append(R.formLink, filter, R.filterHint, R.heroStats, R.eqTitle, R.eqGrid, R.invTitle, R.invList);
+  const sortBar=el('div','pack-tools');
+  R.slot=el('select');R.slot.setAttribute('aria-label','按部位筛选');
+  R.slot.add(new Option('全部部位',''));
+  for(const slot of SLOT_ORDER)R.slot.add(new Option(SLOT_NAMES[slot],slot));
+  R.order=el('select');R.order.setAttribute('aria-label','背包排序');
+  R.order.add(new Option('最新获得','time'));R.order.add(new Option('品质优先','quality'));R.order.add(new Option('售价优先','value'));
+  R.order.onchange=R.slot.onchange=()=>{R.invList.scrollTop=0;refreshUI()};
+  sortBar.append(R.invTitle,R.slot,R.order);
+  const options=el('details','sell-options');
+  options.append(el('summary','','自动出售与清包'),filter,R.filterHint);
+  paneEq.append(R.formLink,R.heroStats,R.eqTitle,R.eqGrid,sortBar,R.invList,options);
   R.paneEq = paneEq;
 
   // —— 面板③ 小队：余烬余额 + 伙伴招募卡 + 羁绊区 ——
   const paneParty = el('div', 'pane hidden');
   paneParty.id = 'pane-party';
   const emberLine = el('div', 'ember-line');
-  emberLine.append(elHtml('span', 'badge-ico', ICON_GEM), el('span', '', '灵魂余烬'));
+  emberLine.append(glyph('ember','badge-ico'), el('span', '', '灵魂余烬'));
   R.partyEmbers = el('b', 'num', '0');
   emberLine.appendChild(R.partyEmbers);
   R.partyCards = el('div', 'party-cards');
@@ -686,7 +703,8 @@ function buildPanel(panel) {
   R.expPendingChip = el('button', 'pending-chip num hidden');
   R.expPendingChip.type = 'button';
   R.expPendingChip.title = '点击抽取待选遗物';
-  expHead.append(R.expRelicCount, R.expPendingChip);
+  R.expeditionCaption=el('strong','exp-caption');
+  expHead.append(R.expeditionCaption,R.expRelicCount, R.expPendingChip);
   const autoBar = el('div', 'auto-relic-bar');
   autoBar.appendChild(el('span', '', '遗物自动偏好'));
   R.relicAutoSel = el('select', 'filter-sel');
@@ -785,6 +803,7 @@ function buildPanel(panel) {
 function switchTab(key) {
   for (const k of Object.keys(R.tabBtns)) {
     R.tabBtns[k].classList.toggle('active', k === key);
+    R.tabBtns[k].setAttribute('aria-pressed',String(k===key));
   }
   R.paneJob.classList.toggle('hidden',key!=='job');
   R.paneUp.classList.toggle('hidden', key !== 'up');
@@ -1155,6 +1174,7 @@ function readHud() {
 function updateHud() {
   if (!R || !R.hudPlate || !C) return;
   const H = readHud();
+  R.bossEncounter=H.isBoss&&H.monHp>0;
   const s = C.state || {};
 
   // —— 怪物名牌 + 血条 ——
@@ -1276,8 +1296,20 @@ function renderTopbar(s) {
   R.emberVal.textContent = fmtNum(s.embers);
 
   const f = Math.max(1, Math.floor(num(s.floor, 1)));
-  R.floorVal.textContent = `第 ${f} 层 · ${floorName(f)}`;
-  R.floorProg.textContent = `击杀 ${Math.max(0, Math.floor(num(s.killsOnFloor)))}/${BALANCE.MONSTERS_PER_FLOOR}`;
+  R.floorVal.textContent = `第 ${f} 层 · ${floorName(f).replace('·Boss','')}`;
+  const kills=Math.max(0,Math.floor(num(s.killsOnFloor)));
+  const boss=R.bossEncounter??(f%BALANCE.BOSS_EVERY===0&&kills===0);
+  R.trail.hidden=boss;
+  Array.from(R.trail.children).forEach((dot,i)=>dot.classList.toggle('lit',i<kills));
+  R.floorProg.textContent=boss?'首领挑战':'击杀 '+kills+'/'+BALANCE.MONSTERS_PER_FLOOR;
+  const tier=equipmentForm(s.equipped).tier;
+  if(R.profileKey!==s.job+tier){
+    R.profileKey=s.job+tier;
+    R.role.textContent=jobs[s.job].name;
+    R.role.append(el('span','rank-mark',forms[tier]));
+    R.portrait.dataset.role=s.job;
+    R.portrait.dataset.tier=tier;
+  }
 
   const h = s.hero || {};
   const lv = Math.max(1, Math.floor(num(h.level, 1)));
@@ -1339,7 +1371,7 @@ function renderUpgrades(s) {
     R.skillStatus.innerHTML = '';
     for (const entry of HERO_SKILLS) {
       const row = el('div', 'sk-row');
-      row.append(el('b', 'sk-name', `${SKILL_ICONS[entry.id] || ''} ${entry.name}`));
+      row.append(glyph(entry.id,'skill-art'),el('b','sk-name',entry.name));
       const meta = el('span', 'sk-meta', entry.desc);
       row.appendChild(meta);
       const unlocked = skillUnlocked(s, entry.id);
@@ -1371,7 +1403,7 @@ function renderUpgrades(s) {
     const info = el('div', 'up-info');
     const nameRow = el('div', 'up-name');
     nameRow.append(
-      emblem('up-ico',u.id),
+      glyph(u.id,'up-ico'),
       el('b', '', u.name),
       el('span', 'up-lv num', `Lv.${l}`),
     );
@@ -1385,7 +1417,8 @@ function renderUpgrades(s) {
       btn.textContent = '已满级';
       btn.disabled = true;
     } else {
-      btn.textContent = buyMode === 'max' ? `⚒ MAX · ${fmtNum(shown)}` : `⚒ ×${n === 1 ? '1' : '10'} · ${fmtNum(shown)}`;
+      btn.append(glyph('coin','buy-icon'),el('span','',Number.isFinite(shown)?fmtNum(shown):'∞'));
+      btn.setAttribute('aria-label',u.name+'强化 '+(buyMode==='max'?'至上限':n+' 级')+' · '+fmtNum(shown)+' 金币');
       btn.title =
         buyMode === 'max'
           ? `点按自动强化到金币不足或达上限（单次 ${fmt(cost1)} 金币）`
@@ -1420,6 +1453,29 @@ function renderJobs(s){
     el('small','','攻击 ×'+job.force+'　攻速 ×'+job.speed+'　转职保留装备'));
   Array.from(R.forms.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(R.preview==null?0:shown+1))));
   R.jobRank.textContent='实装 · '+forms[tier]+'  '+points+' 点。装备值 4 点耀银，10 点神铸。普通至传说每件 1 至 4 点，暗金一件 10 点。';
+}
+
+function compareGear(item){
+  const current=C.state.equipped[item.slot];
+  const wrap=el('div','compare-gear');
+  for(const [title,it] of [['当前装备',current],['背包装备',item]]){
+    const column=el('section','gear-detail');
+    column.dataset.quality=it?.uniqueId?4:rarityOf(it?.rarity);
+    column.append(el('small','',title),glyph(slotArt[item.slot],'gear-emblem'));
+    if(it){
+      column.append(el('strong',itemNameClass(it),it.name),el('span','',it.uniqueId?'暗金':RARITY_NAMES[rarityOf(it.rarity)]),
+        el('div','',statsText(it)),el('div','affix-line',affixesText(it)),el('div','flavor',flavorOf(it)));
+    }else column.append(el('span','','未装备'));
+    wrap.append(column);
+  }
+  const change=el('div','gear-delta');
+  for(const [label,better] of compareLine(item,current))change.append(el('span',better?'cmp-up':'cmp-down',label));
+  const tier=equipmentForm({...C.state.equipped,[item.slot]:item}).tier;
+  change.append(el('span','','穿戴后 · '+forms[tier]));
+  const equip=el('button','btn btn-primary','装备 '+item.name);
+  equip.onclick=()=>{act('equipItem',item.uid);closeModal();refreshUI()};
+  wrap.append(change,equip);
+  openModal(SLOT_NAMES[item.slot]+'对比',wrap);
 }
 
 function renderEquipment(s) {
@@ -1475,16 +1531,27 @@ function renderEquipment(s) {
   }
 
   const equipped = s.equipped || {};
-  const eqSig = sigOf([equipped, inv]);
+  const eqSig = sigOf([equipped, inv,R.slot.value,R.order.value]);
   if (eqSig === R.eqSig) return;
   R.eqSig = eqSig;
 
   // 已装备 4 部位概览（暗金名称呼吸微光；M3：副词条行随属性行展示）
   R.eqGrid.innerHTML = '';
   for (const slot of SLOT_ORDER) {
-    const cell = el('div', 'eq-cell');
+    const cell = el('button', 'eq-cell');
+    cell.type='button';
+    cell.title='筛选背包 · '+SLOT_NAMES[slot];
+    cell.onclick=()=>{
+      R.slot.value=R.slot.value===slot?'':slot;
+      refreshUI();
+      R.invTitle.parentElement.scrollIntoView({block:'nearest'});
+    };
+    cell.setAttribute('aria-pressed',String(slot===R.slot.value));
     cell.appendChild(el('div', 'eq-slot', SLOT_NAMES[slot] || slot));
     const it = equipped[slot];
+    cell.classList.toggle('vacant',!it);
+    cell.prepend(glyph(slotArt[slot],'item-art'));
+    if(it)cell.dataset.quality=it.uniqueId?4:rarityOf(it.rarity);
     if (it && it.name) {
       const line = el('div', 'eq-item');
       line.appendChild(el('b', itemNameClass(it), it.name));
@@ -1510,15 +1577,20 @@ function renderEquipment(s) {
     );
     return;
   }
-  for (const it of inv) {
-    if (!it || !it.uid) continue;
+  const items=inv.filter(it=>it?.uid&&(!R.slot.value||it.slot===R.slot.value)).reverse();
+  const quality=it=>it.uniqueId?4:rarityOf(it.rarity);
+  if(R.order.value==='quality')items.sort((a,b)=>quality(b)-quality(a));
+  if(R.order.value==='value')items.sort((a,b)=>b.value-a.value);
+  if(R.slot.value)R.invTitle.textContent='背包 '+items.length+'/'+inv.length;
+  if(!items.length)R.invList.append(el('div','inv-empty','该部位暂无装备'));
+  for (const it of items) {
     const rar = rarityOf(it.rarity);
     const row = el('div', 'inv-row');
     const info = el('div', 'inv-info');
     const nameLine = el('div', 'inv-name');
     nameLine.append(
       el('b', itemNameClass(it), it.name || '未知装备'),
-      el('span', 'inv-slot', `${RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'}`),
+      el('span', 'inv-slot', `${it.uniqueId?'暗金':RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'}`),
     );
     info.append(nameLine, el('div', 'inv-stats num', statsText(it)));
 
@@ -1552,7 +1624,14 @@ function renderEquipment(s) {
     bSell.dataset.uid = it.uid;
     ops.append(bEq, bSell);
 
-    row.append(info, ops);
+    row.dataset.quality=quality(it);
+    const inspect=el('button','inspect');
+    inspect.type='button';
+    inspect.title='对比装备 · '+it.name;
+    inspect.setAttribute('aria-label',inspect.title);
+    inspect.append(glyph(slotArt[it.slot],'item-art'));
+    inspect.onclick=()=>compareGear(it);
+    row.append(inspect,info,ops);
     R.invList.appendChild(row);
   }
 }
@@ -1699,6 +1778,7 @@ function renderExpedition(s) {
   const sig = sigOf([relicsOwned, pending, embers, talents, floor, best, autoTag]);
   if (sig === R.expSig) return;
   R.expSig = sig;
+  R.expeditionCaption.textContent='最深抵达 · 第 '+best+' 层';
 
   R.expRelicCount.textContent = `本轮遗物 ${relicsOwned.length}`;
   R.expPendingChip.textContent = pending > 0 ? `✦ 待抉择 ×${pending}` : '';
@@ -1720,12 +1800,13 @@ function renderExpedition(s) {
         el('b', 'relic-name', r ? r.name : id),
         el('span', 'relic-tag', r && RELIC_TAG_MAP.get(r.tag) ? RELIC_TAG_MAP.get(r.tag) : '?'),
       );
-      row.append(head, el('div', 'relic-desc', r ? r.desc : '去向不明的遗物。'));
+      row.append(glyph(relicArt(r),'relic-art'),head, el('div', 'relic-desc', r ? r.desc : '去向不明的遗物。'));
       R.relicList.appendChild(row);
     }
   }
 
   // —— 初火祭坛天赋树（余烬消耗；applyTalent 由本页直接接入） ——
+  const talentArt={emberBlessing:'ember',floorMemory:'exp',emberLamp:'codex',critBreak:'crit',aspdBreak:'aspd',goldenTouch:'coin',partyHarmony:'party',relicReforge:'up'};
   R.talentGrid.innerHTML = '';
   for (const t of TALENTS) {
     const lv = Math.max(0, Math.floor(num(talents[t.id], 0)));
@@ -1734,7 +1815,7 @@ function renderExpedition(s) {
     const cell = el('div', 'talent' + (lv > 0 ? ' lit' : ''));
     const head = el('div', 'talent-head');
     head.append(el('b', 'talent-name', t.name), el('span', 'talent-pips num', '◆'.repeat(lv) + '◇'.repeat(Math.max(0, t.maxLevel - lv))));
-    cell.append(head, el('div', 'talent-desc', t.desc));
+    cell.append(glyph(talentArt[t.id],'talent-art'),head, el('div', 'talent-desc', t.desc));
     const btn = el('button', 'btn btn-sm btn-talent num');
     btn.type = 'button';
     btn.dataset.talent = t.id;
@@ -1786,6 +1867,9 @@ function renderCodex(s) {
 
 function renderSettings(s) {
   const muted = !!isMuted() || !!s.muted;
+  R.sound.setAttribute('aria-pressed',String(muted));
+  R.sound.title=muted?'开启声音':'静音';
+  R.sound.setAttribute('aria-label',R.sound.title);
   if (R.muteCheck.checked !== muted) R.muteCheck.checked = muted;
   const stay = !!s.stayFloor;
   if (R.stayCheck.checked !== stay) R.stayCheck.checked = stay;
@@ -1845,6 +1929,7 @@ export function refreshUI() {
 export function addLog(text) {
   if (!R || !R.logList) return;
   const line = el('div', 'log-line', text == null ? '' : String(text));
+  line.dataset.kind=/金币|获得|掉落|装备/.test(text)?'loot':/升级|觉醒|击破|反击|转职/.test(text)?'hero':'battle';
   R.logList.appendChild(line);
   while (R.logList.children.length > 12) {
     R.logList.removeChild(R.logList.firstChild);
@@ -1983,6 +2068,16 @@ function openResetModal() {
 /** 序章重看（典籍页/首次启动；narrative.INTRO_LINES 逐句浮现） */
 function openIntroModal() {
   const wrap = el('div', 'intro');
+  const sparks=el('div','sparks');
+  sparks.setAttribute('aria-hidden','true');
+  for(let n=0;n<24;n++){
+    const spark=el('i');
+    spark.style.left=(n*41%97)+'%';
+    spark.style.animationDelay=-(n*1.37)+'s';
+    spark.style.animationDuration=(3+n%5)+'s';
+    sparks.append(spark);
+  }
+  wrap.append(sparks);
   wrap.appendChild(el('p', 'intro-cap', '余烬深渊'));
   INTRO_LINES.forEach((line, i) => {
     const p = el('p', 'intro-line', line);
@@ -1991,7 +2086,7 @@ function openIntroModal() {
   });
   const row = el('div', 'modal-btns');
   wrap.appendChild(el('p', 'guard-tip', '小队会自动战斗。指针进入金区时，按空格或点「反击」挡下攻击。成功三次，勇者普攻倍率翻倍 8 秒。'));
-  const ok = el('button', 'btn btn-primary', '火把在手，继续走下去');
+  const ok = el('button', 'btn btn-primary', '开始远征');
   ok.type = 'button';
   ok.addEventListener('click', () => {
     initAudio();
@@ -2010,6 +2105,9 @@ export function showIntroModal() {
 }
 
 /** 三选一遗物弹窗（M5）：不暂停战斗，依次抽取待选队列中的遗物 */
+function relicArt(r){
+  return {crit:'crit',dot:'crack',survive:'shield',economy:'coin'}[r?.tag]||'ember';
+}
 function openRelicModal() {
   const s = C && C.state ? C.state : {};
   const queue = Array.isArray(s.pendingRelics) ? s.pendingRelics : [];
@@ -2034,7 +2132,7 @@ function openRelicModal() {
       el('b', 'relic-name', r.name),
       el('span', 'relic-tag', RELIC_TAG_MAP.get(r.tag) || r.tag),
     );
-    card.append(head, el('div', 'relic-pick-desc', r.desc));
+    card.append(glyph(relicArt(r),'relic-art'),head, el('div', 'relic-pick-desc', r.desc));
     card.addEventListener('click', () => {
       initAudio();
       safeCall(() => act('pickRelic', roll.id, r.id));
