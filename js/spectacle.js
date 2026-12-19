@@ -1,6 +1,7 @@
 import {bounds} from './grimoire.js';
 import {sets,counts,symbol} from './builds.js';
-import {procColors} from './impact.js';
+import {cueAge} from './cinema.js';
+import {arc,impact,stamp,pool,ease,bell,streak} from './vfx.js';
 import {sfx} from './audio.js';
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -146,28 +147,30 @@ function apparition(c,box,x,y,w){
   const [l,t,r,b]=box,h=w*(b-t)/(r-l),k=summons.naturalWidth/420;
   c.drawImage(summons,l*k,t*k,(r-l)*k,(b-t)*k,x-w/2,y-h/2,w,h);
 }
-function paintMiracles(c,now,x){
+function paintMiracles(c,now,x,busy){
   while(miracles.length&&now-miracles[0].start>2)miracles.shift();
   for(const {id,start} of miracles){
     const u=(now-start)/(id==='chronos'?2:1.26);
     if(u>1)continue;
     c.save();
-    c.globalAlpha=Math.min(1,u*9,(1-u)*4)*.92;
+    c.globalAlpha=Math.min(1,u*9,(1-u)*4)*(busy?.28:.92);
     const f=reduced.matches?.45:u;
     if(id==='drake'){
       c.translate(112+205*f,103-30*Math.sin(Math.PI*f));
       const attack=f>.19;
       if(attack){
         const dx=348-205*f,dy=134+30*Math.sin(Math.PI*f);
-        const fire=c.createLinearGradient(75,0,dx,dy);
-        fire.addColorStop(0,'#fffa93');fire.addColorStop(.52,'#ff6311c9');fire.addColorStop(1,'#fc220022');
-        c.fillStyle=fire;c.beginPath();c.moveTo(68,-17);c.lineTo(dx+25,dy-38);c.lineTo(dx-29,dy+51);c.fill();
-        c.fillStyle='#ffbc2a';
-        for(let i=0;i<22;i++){
-          const p=(f*3+i*.419)%1;
-          shard(c,74+(dx-74)*p+28*p*Math.sin(i),dy*p,3,13,-.77);
+        const angle=Math.atan2(dy-24,dx-79);
+        // The jet grows from the jaw. Wisps widen and curl as they travel.
+        for(let i=0;i<10;i++){
+          const p=(f*2.67+i*.1)%1;
+          if(p>(f-.19)*7)continue;
+          const px=79+(dx-79)*p+Math.sin(i+f*15)*11*p;
+          const py=24+(dy-24)*p+Math.sin(i*3+f*7)*9*p;
+          pool(c,px,py,18+p*18,13+p*16,'#ff6d17',.42);
+          stamp(c,29,px,py,26+p*52,65+p*32,.87,angle+Math.PI/2);
         }
-        glow(c,'#ff9314',dx,dy,51);
+        impact(c,1,dx,dy,clamp((f-.3)*2),132,.86);
       }
       c.rotate(attack?.5:0);
       apparition(c,attack?[199,27,420,166]:[0,0,198,169],0,0,attack?202:168);
@@ -181,10 +184,9 @@ function paintMiracles(c,now,x){
       apparition(c,[205,170,420,407],0,0,142);
       c.strokeStyle='#ffdfa4';ring(c,0,0,82+6*f);
     }else{
-      c.translate(446,183);c.rotate(f*1.6);
       for(let i=0;i<4;i++){
-        c.rotate(tau/8);c.strokeStyle=['#ffda65','#ff5528','#70faff','#da8dff'][i];
-        c.lineWidth=2;ring(c,0,0,118,30+f*52);
+        const u=f-i*.15;
+        if(u>=0)arc(c,i,441,216,u*2.4,202,i*1.56,.78);
       }
     }
     c.restore();
@@ -202,48 +204,42 @@ export function flourish(type,p){
   if(!id)return;
   if(id==='phoenix')sfx.awaken();
   if(id==='wall')sfx.shield();
-  if(bursts.length>=8)bursts.shift();
-  bursts.push({id,start:clock(),offset:Math.random()-.5});
+  const start=clock();
+  if(bursts.some(b=>b.id===id&&start-b.start<.095))return;
+  if(bursts.length>=5)bursts.shift();
+  bursts.push({id,start,offset:Math.sin(start*19)*.5});
 }
 export function paintProcs(c,g,x){
   const now=clock();
   while(bursts.length&&now-bursts[0].start>.5)bursts.shift();
   c.save();
-  paintMiracles(c,now,x);
+  const busy=cueAge('signature')<.55||cueAge('unleash')<.84;
+  paintMiracles(c,now,x,busy);
   if(g.poison){
     c.fillStyle='#a6ff63';c.font='bold 12px sans-serif';c.fillText('毒 × '+g.poison,480,287);
   }
-  if(g.freeze>0){
-    c.fillStyle='#83ecff99';
-    for(let i=-3;i<=3;i++)shard(c,450+i*16,283,14,56+26*Math.cos(i*4),i*.14);
-  }
-  if(!reduced.matches)for(const {id,start,offset} of bursts){
-    const f=(now-start)*2,color=procColors[id];
-    c.save();c.translate(id==='wall'||id==='phoenix'?x:450,225);
-    c.globalAlpha=(1-f)*.89;
-    c.fillStyle=c.strokeStyle=color;c.lineWidth=3;
-    c.shadowColor=color;c.shadowBlur=9;
-    if(id==='bolt'||id==='sun'||id==='star'){
-      c.rotate(offset*.7+(id==='star'?-.6:0));
-      if(id==='bolt'){
-        c.beginPath();c.moveTo(0,0);
-        for(let j=1;j<15;j++)c.lineTo(20*Math.sin(j*13.6+offset*17),-j*18);
-        c.lineWidth=7;c.stroke();c.strokeStyle='white';c.lineWidth=2;c.stroke();
-      }else if(id==='star'){
-        shard(c,0,0,25,216,0);glow(c,'#fffab5',0,0,53);
-      }else{
-        shard(c,0,-96,9,144,Math.PI);c.fillRect(-34,-111,68,6);
-      }
-    }else if(id==='spin'||id==='blade'||id==='echo'){
-      c.rotate(offset*2+f);
-      for(let j=-1;j<=1;j++)ring(c,0,j*20,63+58*f,id==='spin'?19:3);
-    }else if(id==='wall')ring(c,0,0,72+f*15,88);
-    else if(id==='phoenix')emblem(c,16,0,-16,186+f*155);
+  if(g.freeze>0&&!busy)stamp(c,9,453,269,147,74,.86*clamp(g.freeze*5));
+  for(const {id,start,offset} of bursts){
+    const age=(now-start)*2,f=reduced.matches?.3:age;
+    c.save();
+    c.globalAlpha=bell(age,1,.21)*(busy?.42:.9);
+    const y=229+offset*38;
+    if(id==='bolt')stamp(c,27,462,157,132,213,.92,-.6+offset*.39);
+    else if(id==='sun')stamp(c,0,451,125+ease(f*3)*92,91,166,1,.22+offset*.64);
+    else if(id==='star'||id==='ice')stamp(c,11,453,y,92+97*f,88+87*f,.94,.31*f);
+    else if(id==='spin'||id==='blade'||id==='echo')arc(c,id==='spin'?1:3,430,y,f,173,offset*2.51);
+    else if(id==='wall')stamp(c,26,x,234,160,172,.89);
+    else if(id==='phoenix')stamp(c,1,x,205-43*f,308,206,.94);
     else if(id==='blood'||id==='bones'){
-      c.beginPath();c.moveTo(x-450,0);c.quadraticCurveTo(-90,offset*220,0,0);c.stroke();
-    }else for(let i=-4;i<=4;i++){
-      shard(c,i*15,59-30*f,7,60+50*Math.sin(i*5+f*2),i*.15);
-    }
+      const src=id==='blood'?456:x,dst=id==='blood'?x:454;
+      for(let i=0;i<6;i++){
+        const t=clamp(f*1.32-i*.052),px=src+(dst-src)*t,py=y-68*Math.sin(t*Math.PI)+Math.sin(i*63)*21;
+        const color=id==='blood'?'#ff365c':'#82ffdc';
+        streak(c,px,py,(src-dst)*.14,24*Math.cos(t*Math.PI),2.1,color,1);
+        pool(c,px,py,11,9,color,.86);
+      }
+    }else if(id==='venom'||id==='thorn')stamp(c,30,455,260-22*f,103,109,.87);
+    else impact(c,1,451,258,f,167);
     c.restore();
   }
   c.restore();

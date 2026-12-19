@@ -1,7 +1,7 @@
 import {jobs,equipmentForm,forms} from './jobs.js';
+import {streak,stamp} from './vfx.js';
 import {cueAge} from './cinema.js';
 const {sin,cos,PI}=Math;
-const unit=x=>Math.max(0,Math.min(1,x));
 const images={};
 for(const id of Object.keys(jobs)){
   const img=images[id]=new Image();
@@ -77,8 +77,11 @@ export function regalia(c,id,eq,tier,x,y,t){
         const p=(t*.6+i*.36)%1;
         c.globalAlpha=sin(p*PI);
         const x=-37+sin(t*3+i*4)*12;
-        ray(c,x,61-p*121,x+5,38-p*121,2,'#ff6623');
+        streak(c,x,61-p*121,5,-23,2,'#ff9a45',1);
       }
+    }else if(tier===2&&t>0){
+      // The summoned wings replace the equipped ones for this swing.
+      if(cueAge('signature')>.46)stamp(c,id==='shade'?15:1,8,-4,176,119,.82);
     }else{
     const n=tier===2?8:tier?5:3;
     for(let i=0;i<n;i++){
@@ -162,93 +165,6 @@ export function jobActor(c,x,y,t,o,parry){
   return {x,lift};
 }
 
-function ray(c,x,y,u,v,w,color){
-  stroke(c,color+'66',w*2,x,y,u,v);
-  stroke(c,color,w,x,y,u,v);
-  stroke(c,'#fffbe2',w*.3,x,y,u,v);
-}
-export function drawArts(c,s,hx,g){
-  const id=s.job,job=jobs[id],eq=s.equipped;
-  const age=cueAge('art-'+id),hit=cueAge('touch-'+id),change=cueAge('evolve');
-  const color=job.color,edge=eq.weapon?tone(eq.weapon):color;
-  if(id==='oracle'&&g.chill){
-    c.save();c.translate(462,296);c.scale(1,.18);
-    c.globalCompositeOperation='lighter';c.globalAlpha=unit(g.chill*3);
-    circle(c,0,0,67,color);circle(c,0,0,61,'#7d94ff');
-    c.restore();
-    for(let i=0;i<9;i++){
-      const a=i*PI*2/9;
-      gem(c,462+63*cos(a),290+11*sin(a),unit(g.chill*2)*(8+4*sin(i+g.chill*6)),'#63e3ffac');
-    }
-  }
-  if(Math.min(age,hit,change)>1)return;
-  c.save();c.globalCompositeOperation='lighter';
-  if(change<.78){
-    const p=change/.78;
-    c.globalAlpha=sin(PI*p);
-    for(let i=0;i<18;i++){
-      const x=hx+cos(i*2.4)*73,y=300-(i%7*7+140)*p;
-      gem(c,x,y,6,color);stroke(c,color,1,x,y,x,y+27);
-    }
-  }
-  if(hit<.3){
-    const p=hit/.3;
-    c.globalAlpha=1-p;
-    if(id==='oracle'){
-      for(let i=0;i<3;i++)ray(c,hx+90,214+i*4,448,230+14*sin(i*6+p*13+i),4,edge);
-    }else if(id==='reaver'){
-      c.beginPath();c.arc(340,264,110,-2.03+p*.6,.32+p*.4);
-      c.strokeStyle=edge;c.lineWidth=12*(1-p);c.stroke();
-      for(let i=0;i<11;i++)ray(c,442,291,442+cos(i*5)*p*92,291-(40+i*9)*p,2,edge);
-    }else if(id==='shade'){
-      for(const sign of [-1,1])ray(c,275,216+sign*48,521,223-sign*45,5,edge);
-    }else{
-      c.beginPath();c.arc(hx+123,224,100,-1.48+p*.73,.96+p*.68);
-      c.lineWidth=(1-p)*7;c.strokeStyle='#70fffc';c.stroke();
-      ray(c,330,175,473,276,3,edge);
-    }
-  }
-  if(age<.72){
-    const p=age/.72;
-    c.globalAlpha=unit(1.3-p*1.4);
-    for(let i=0;i<26;i++){
-      const a=i*2.4, d=30+(i%7+6)*p*10;
-      const x=450+cos(a)*d, y=226+sin(a)*d*.72;
-      stroke(c,color,i%3+1,x,y,x+cos(a)*8,y+sin(a)*7);
-    }
-    if(id==='oracle'){
-      c.save();c.translate(450,226);c.rotate(p*.84);
-      circle(c,0,0,87,color);
-      for(let i=0;i<6;i++){
-        c.rotate(PI/3);
-        ray(c,0,0,0,87,3,color);
-        for(const sign of [-1,1])stroke(c,color,2,0,42,sign*21,65);
-        gem(c,0,84+52*p,17,color);
-      }
-      c.restore();
-    }else if(id==='reaver'){
-      for(let i=-4;i<=4;i++){
-        const h=(161-24*Math.abs(i))*sin(PI*unit(p*1.3-Math.abs(i)*.09));
-        const x=441+27*i;
-        ray(c,x,299,x+i*9,299-h,11,'#ff5114');
-        gem(c,x+i*9,295-h,10,'#ffb246');
-      }
-    }else if(id==='shade'){
-      for(let i=0;i<8;i++){
-        const q=unit((p-i*.087)*4);
-        if(!q||q===1)continue;
-        const x=132*cos(i*2.4),y=90*sin(i*2.4);
-        ray(c,441-x,226-y,441+x*(2*q-1),226+y*(2*q-1),7,color);
-      }
-    }else{
-      ray(c,450,66,450,295,14*(1-p),color);
-      ray(c,382,178,518,178,7,color);
-      circle(c,hx,233,65+12*p,color);
-      for(let i=0;i<8;i++)gem(c,hx+66*cos(i*PI/4),233+66*sin(i*PI/4),9,color);
-    }
-  }
-  c.restore();
-}
 export function drawCharge(c,s,g){
   const job=jobs[s.job];
   c.save();c.translate(24,319);

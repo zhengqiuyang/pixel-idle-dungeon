@@ -200,9 +200,8 @@ function releaseSpirit(){
   emit('unleash',{job:spiritJob});
   dealToMonster(Math.ceil(h.atk*power+monster.maxHp*.12),'skill','nova',{job:spiritJob});
 }
-function cleave(v,source,evt,extra,finisher){
+function cleave(v,source,evt,extra,full){
   if(!ranks.length||evt==='dotTick'||source==='dot')return;
-  const full=extra?.area||evt==='nova'||finisher||extra?.ultimate;
   const chain=evt==='lightning'||extra?.proc==='bolt'||extra?.id==='vera';
   const mult=full ? 1 : chain ? .8 : source==='companion' ? .42 : evt==='proc' ? .55 : .38;
   for(const [i,target] of ranks.entries()){
@@ -210,7 +209,8 @@ function cleave(v,source,evt,extra,finisher){
     target.hp-=dmg;
     target.flash=.22;
     pushDps(dmg,source);
-    emit('splash',{x:target.x,y:target.y,dmg,chain,full,dead:target.hp<=0});
+    const delay=target.hp<=0||monster.hpNow<=0?0:(extra?.contact??0);
+    emit('splash',{x:target.x,y:target.y,dmg,chain,full,dead:target.hp<=0,delay});
     if(target.hp<=0)onKill(target.data,true);
   }
   ranks=ranks.filter(t=>t.hp>0);
@@ -675,9 +675,11 @@ function dealToMonster(dmg, source, evt, extra) {
   view.monster.flash = FLASH_TIME;
   pushDps(v, source);
   const dead = monster.hpNow <= 0;
-  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, finisher, ...(extra || {}) });
+  const full=!!(extra?.area||evt==='nova'||finisher||extra?.ultimate);
+  const targets=full?ranks.length+1:1;
+  if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, finisher, targets, ...(extra || {}) });
   if(evt==='hit'||evt==='crit')gain(extra?.counter?8:4);
-  cleave(v,source,evt,extra,finisher);
+  cleave(v,source,evt,extra,full);
   if (dead) onKill();
   return v;
 }
@@ -1480,7 +1482,9 @@ function receiveStrike(dmg, mods, m) {
   if (toHp > 0) {
     S.hero.hpNow -= toHp;
     view.hero.flash = FLASH_TIME;
-    setHeroAnim("hurt", HERO_HURT_TIME);
+    // A scored swing must reach its contact pose. The incoming flash still
+    // plays over the attack, even when several rear enemies strike together.
+    if(heroAnim.name!=='atk')setHeroAnim("hurt", HERO_HURT_TIME);
     emit("heroHurt", { x: HERO_X, y: GROUND_Y, dmg: toHp });
   }
   if (m.id === "mushroom") {

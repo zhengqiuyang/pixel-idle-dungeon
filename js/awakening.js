@@ -1,5 +1,6 @@
 import {actor,royal} from './eclipse.js';
 import {forms,encounters} from './chapters.js';
+import {stamp,impact,sparks,hues} from './vfx.js';
 
 const cuts=new Image();
 cuts.src=new URL('../assets/eclipse/awaken.webp',import.meta.url);
@@ -34,9 +35,18 @@ export function transformed(c,g,t,x,anim,flash){
 const fx=[];
 export function resetBattle(){fx.length=0}
 export function battleEvent(type,p){
-  if(!['splash','volley','unleash','escaped','plunder'].includes(type))return;
+  if(!['splash','volley','escaped','plunder'].includes(type))return;
+  const now=performance.now()/1000;
+  if(type==='splash'){
+    const prev=fx.find(e=>e.type===type&&e.x===p.x&&e.y===p.y&&e.full===p.full&&now-e.start<.21);
+    if(prev){
+      prev.dmg+=p.dmg;prev.dead||=p.dead;prev.chain||=p.chain;
+      if(p.dead)prev.start=now;
+      return;
+    }
+  }
   if(fx.length>=40)fx.shift();
-  fx.push({type,...p,start:performance.now()/1000});
+  fx.push({type,...p,start:now+(p.delay||0)});
 }
 function line(c,color,w,...points){
   c.beginPath();
@@ -72,38 +82,12 @@ export function army(c,g,t,advance){
 }
 export function aura(c,g,t,x){
   if(!g.awake)return;
-  const job=g.spiritJob,color=forms[job][3];
-  c.save();c.globalCompositeOperation='lighter';
-  c.globalAlpha=.22;spark(c,x,222,114,color);
-  c.translate(x,225);
-  if(job!=='knight'){
-    const phase=reduce.matches?0:t;
-    for(let i=0;i<22;i++){
-      const f=(phase*.74+i*.63)%1,px=sin(i*71+phase)*78;
-      c.globalAlpha=sin(f*PI)*.8;
-      if(job==='oracle')spark(c,px,cos(i*4+phase)*36-76,6,color);
-      else line(c,color,2,px,68-144*f,px+(job==='shade'?24:-5),48-144*f);
-    }
-    c.restore();return;
-  }
-  for(const sign of [-1,1]){
-    c.save();c.scale(sign,1);
-    for(let i=0;i<3;i++){
-      const bend=reduce.matches?0:9*sin(t*5+i);
-      c.save();c.rotate((i-1)*.44);
-      const span=job==='knight'?129:job==='reaver'?97:80;
-      for(let j=0;j<9;j++){
-        const u=j/9;
-        c.beginPath();c.moveTo(6,0);
-        c.quadraticCurveTo(42,-54+42*u,span-j*6,-75+64*u+bend);
-        c.quadraticCurveTo(66,-13+42*u,6,0);
-        c.fillStyle=j%3?color:'#fff6cf';c.fill();
-      }
-      c.restore();
-    }
-    c.restore();
-  }
-  c.restore();
+  const job=g.spiritJob,phase=reduce.matches?0:t;
+  const pulse=.71+.1*sin(phase*3);
+  if(job==='knight')stamp(c,1,x-17,205,288,180,pulse);
+  if(job==='reaver')stamp(c,5,x-24,215,177,195,pulse);
+  if(job==='oracle')stamp(c,10,x,199,161,161,pulse,phase*.29);
+  if(job==='shade')stamp(c,14,x-16,219,183,183,pulse,-phase*.42);
 }
 function cutIn(c,g){
   const job=g.spiritJob,[name,art,,color]=forms[job],i=Object.keys(forms).indexOf(job);
@@ -129,38 +113,6 @@ function cutIn(c,g){
   word(c,175,24,art,'#fff9dd',44);
   c.restore();
 }
-function eruption(c,job,a){
-  const color=forms[job][3];
-  c.save();c.globalCompositeOperation='lighter';c.globalAlpha=unit((1-a)*2);
-  if(reduce.matches){spark(c,440,215,70,color);c.restore();return}
-  for(let i=0;i<13;i++){
-    const u=unit((a-.018*i)*2.6);
-    const x=303+(i*97)%304,y=218+68*cos(9*i);
-    const h=sin(PI*u);
-    c.save();c.globalAlpha*=h;
-    if(job==='knight'){
-      const bottom=300*u;
-      line(c,color,10,x,0,x,bottom);line(c,'white',3,x,0,x,bottom);
-      line(c,color,6,x-18,bottom-77,x+18,bottom-77);
-    }else if(job==='oracle'){
-      const px=x+(1-u)*170,py=y*u;
-      line(c,color,9,px,py,px+45,py-71);
-      spark(c,px,py,36,color);
-    }else if(job==='reaver'){
-      const py=300-h*(90+i*13);
-      line(c,color,15,x,300,x-15,py+50,x+5,py);
-      line(c,'#fff9a4',4,x,300,x-15,py+50,x+5,py);
-    }else{
-      const d=i%2?1:-1;
-      line(c,color,9,x-157,y+77*d,x+137,y-75*d);
-      line(c,'white',2,x-157,y+77*d,x+137,y-75*d);
-      spark(c,x-157+294*u,y+(77-152*u)*d,25,color);
-    }
-    c.restore();
-    if(u===1)spark(c,x,y,30*(1-a)+3,color);
-  }
-  c.restore();
-}
 export function finale(c,g,t){
   c.save();
   if(g.eventId&&!g.casting){
@@ -173,18 +125,21 @@ export function finale(c,g,t){
   for(let i=fx.length-1;i>=0;i--){
     const e=fx[i],a=(now-e.start)/(e.type==='splash'?.65:e.type==='volley'?.32:1.1);
     if(a>=1){fx.splice(i,1);continue}
+    if(a<0)continue;
     const {x,y}=e;
     c.save();c.globalAlpha=unit((1-a)*3);
     if(e.type==='splash'){
-      if(a<.38&&e.chain)line(c,'#86edff',2,460,208,x-23,y-62,x+9,y-49,x,y-37);
-      if(a<.36)spark(c,x,y-36,18,'#ffb632');
-      if(e.dead)for(let j=0;j<15;j++){
-        c.fillStyle=j%2?'#ffe07d':'#ff623d';
-        c.fillRect(x+sin(j*7)*62*a,y-20-131*a+122*a*a+cos(j*4)*44*a,3,3);
-      }
-      word(c,x,y-53-a*49,String(e.dmg),e.full?'#ffcf56':'#fff5de',e.full?20:15);
+      if(a<.38&&e.chain)stamp(c,27,(451+x)/2,y-58,94,84,.57,x>451?.87:-.82);
+      impact(c,e.chain?3:0,x,y-36,a/.43,57,.73);
+      if(e.dead)sparks(c,x,y-35,a*.65,hues[0],11,.65,x,true);
+      // Equal area hits are counted by the primary label. Unequal splash
+      // still gets one local number per target.
+      if(e.full){c.restore();continue}
+      const px=x+(x<450?-27:18),py=y-39-(reduce.matches?0:a*38);
+      c.globalAlpha*=.9;
+      c.translate(px,py);c.scale(Math.min(1,6/String(e.dmg).length),1);
+      word(c,0,0,String(e.dmg),'#fff5de',12);
     }else if(e.type==='volley')spark(c,x+(239-x)*a,y-40+(250-y)*a-48*sin(PI*a),12,'#ff5733');
-    else if(e.type==='unleash')eruption(c,e.job,a);
     else word(c,320,100,e.type==='escaped'?'哥布林逃走了':'截获宝袋 · 装备 × 3','#ffd677',19);
     c.restore();
   }

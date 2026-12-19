@@ -1,5 +1,6 @@
 // One contact clock for the number, shards, recoil and sound. Combat stays authoritative.
 import { jobs } from "./jobs.js";
+import {impact,sparks,index} from './vfx.js';
 export const procColors={sun:'#fff088',thorn:'#a4ff8a',wall:'#ffdf75',blood:'#ff4162',lava:'#ff702a',spin:'#ffb659',ice:'#83eeff',bolt:'#a8a4ff',star:'#ff955b',venom:'#aeff48',echo:'#c786ff',blade:'#ff659a',bones:'#83ffdb',phoenix:'#ff9724'};
 const pending=[], active=[];
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -20,7 +21,7 @@ export function describeHit(type,p){
   const title=p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
   const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
-  return {amount:p.dmg,job:p.job,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
+  return {amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.
@@ -41,15 +42,22 @@ export function advanceHits(dt,onContact){
     pending.splice(i,1);
     arrived.push(hit);
   }
-  // Strongest contact gets the main lane. Side lanes keep party hits off the hero.
-  arrived.sort((a,b)=>Number(!!b.finisher)-Number(!!a.finisher)||Number(!!b.ultimate)-Number(!!a.ultimate)||b.power-a.power);
+  // A signature keeps its lane and its sound even if a companion finishes
+  // the same enemy. Group short volleys of secondary damage by source.
+  const priority=h=>(h.ultimate?8:0)+(h.finisher?4:0)+(h.direct?2:0)+h.power;
+  arrived.sort((a,b)=>priority(b)-priority(a));
   let burstShown=false;
   const sounded=new Set();
   for(const hit of arrived){
-    const lanes=hit.direct||hit.finisher||hit.title==='破绽'?[0,1,2,3,4]:[2,3,4,1,0];
+    const important=hit.ultimate||hit.finisher||hit.title==='觉醒';
+    const lanes=important?[0,1,2]:hit.direct?[1,2,3,4]:[3,4,2,1];
+    if(!hit.direct&&!important&&!hit.title){
+      const batch=active.find(a=>!a.direct&&!a.title&&a.age<.15&&a.party===hit.party&&a.tick===hit.tick&&a.accent===hit.accent&&a.targets===hit.targets);
+      if(batch){batch.amount+=hit.amount;continue}
+    }
     let lane=lanes.find(n=>!active.some(a=>a.lane===n));
     if(lane==null){
-      const oldest=active.findIndex(a=>a.power<=hit.power||a.age>.4);
+      const oldest=active.findIndex(a=>lanes.includes(a.lane)&&(priority(a)<=priority(hit)||a.age>.48));
       if(oldest<0)continue;
       lane=active.splice(oldest,1)[0].lane;
     }
@@ -58,7 +66,7 @@ export function advanceHits(dt,onContact){
     hit.burst=!burstShown && !hit.tick;
     if(hit.burst)burstShown=true;
     const bus=hit.party?'party':'battle';
-    if(!sounded.has(bus)||hit.ultimate){
+    if(!sounded.has(bus)||hit.ultimate||hit.finisher||hit.job){
       onContact(hit);
       sounded.add(bus);
     }
@@ -71,56 +79,47 @@ export function recoil(){
   return force;
 }
 function burst(c,h){
-  const t=h.age/.29;
-  if(t>=1||h.tick||reduced?.matches)return;
-  const f=h.power;
-  c.save();
-  c.translate(453,248);
-  c.globalCompositeOperation='lighter';
-  c.globalAlpha=(1-t)**2*(.35+.48*f);
-  const radius=18+56*f;
-  const g=c.createRadialGradient(0,0,0,0,0,radius);
-  g.addColorStop(0,'#fffad4');g.addColorStop(.27,h.accent);g.addColorStop(1,h.accent+'00');
-  c.fillStyle=g;c.fillRect(-radius,-radius,radius*2,radius*2);
-  if(f>.55){
-    c.strokeStyle=h.accent;c.lineWidth=3*(1-t)+.6;
-    c.beginPath();c.arc(0,0,12+radius*Math.sqrt(t),0,Math.PI*2);c.stroke();
-  }
-  for(let i=0;i<6+21*f;i++){
-    const angle=i*2.4+h.amount%7;
-    const distance=(18+(i*31%78)*f)*(1-(1-t)**3);
-    const length=(9+(i*13%43)*f)*(1-t);
-    c.save();c.rotate(angle);
-    c.fillStyle=i%3?h.accent:'#ffffdc';
-    c.beginPath();c.moveTo(distance,-1-f);c.lineTo(distance+length,0);
-    c.lineTo(distance,1+f);c.lineTo(distance-7,0);c.fill();
-    c.restore();
-  }
-  c.restore();
+  if(h.age>=.42||h.tick||reduced?.matches||h.ultimate||h.finisher||h.skillId)return;
+  const f=h.power,k=index[h.job]??(h.party?2:0);
+  impact(c,k,450,237,h.age/.27,52+f*79,.51+.33*f);
+  sparks(c,451,238,h.age,h.accent,6+Math.round(12*f),.43+f*.41,h.amount%17);
 }
-const lanes=[[485,193],[355,182],[565,246],[558,153],[395,276]];
+// The central impact and the lower arc of the swing stay free of captions.
+const lanes=[[309,153],[472,152],[574,185],[379,195],[539,265]];
 function caption(c,h){
   const [x,y]=lanes[h.lane],t=h.age;
   const big=h.power>.7;
+  const primary=h.lane===0||h.direct;
+  const fade=primary?.76:.59;
+  if(t>=fade)return;
   const pop=reduced?.matches?1:1+(.24+h.power*.42)*Math.exp(-t*16)*Math.cos(t*32);
-  const size=15+Math.round(h.power*21);
+  const size=primary?16+Math.round(h.power*20):13+Math.round(h.power*11);
   const text=String(h.amount)+(h.crit?'!':'');
   c.save();
-  c.globalAlpha=clamp((.76-t)*4);
-  c.translate(x+Math.min(t,.3)*26,y-47*t);
+  c.globalAlpha=clamp((fade-t)*5)*(primary?1:.88);
+  const rise=reduced?.matches?0:1-(1-clamp(t/.75))**2;
+  c.translate(x+(h.lane===0?-11:6)*rise,y-33*rise);
   c.rotate(big?-.105:-.045);
   c.font='italic 1000 '+size+'px Arial, sans-serif';
   c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
   const width=c.measureText(text).width;
-  const scale=Math.min(pop,(h.lane===0?169:116)/Math.max(1,width));
-  c.scale(scale,Math.min(pop,1.45));
+  const scale=Math.min(pop,(h.lane===0?148:h.lane===1?117:91)/Math.max(1,width));
+  c.scale(scale,Math.min(pop,primary?1.39:1.16));
   c.strokeStyle='#160d19';c.lineWidth=big?7:5;
   c.strokeText(text,0,2);c.strokeText(text,0,0);
   c.fillStyle=big?'#982019':'#502236';c.fillText(text,0,2);
   const g=c.createLinearGradient(0,-size*.4,0,size*.4);
   g.addColorStop(0,'white');g.addColorStop(.4,t<.05?'white':'#fff8d7');g.addColorStop(1,h.accent);
   c.fillStyle=g;c.fillText(text,0,0);
-  if(h.title){
+  if(h.targets>1){
+    c.font='italic 900 '+(primary?15:11)+'px Arial';
+    c.lineWidth=4;c.textAlign='left';
+    const label='×'+h.targets;
+    c.strokeText(label,width*.5+4,4);
+    c.fillStyle=h.accent;c.fillText(label,width*.5+4,4);
+    c.textAlign='center';
+  }
+  if(h.title&&(primary||!h.crit)){
     c.font='bold 12px "Microsoft YaHei",sans-serif';
     c.lineWidth=4;c.strokeText(h.title,0,-size*.55-7);
     c.fillStyle=h.accent;c.fillText(h.title,0,-size*.55-7);

@@ -12,7 +12,7 @@ function sheet(name) {
   }
   return sheets[name].naturalWidth ? sheets[name] : null;
 }
-for (const id of ['monarchs','realms','cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
+for (const id of ['monarchs','realms','worlds','cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
 const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
 const { sin, cos, PI } = Math;
 
@@ -136,9 +136,13 @@ function draw(c,img,frame,x,y,flash) {
     c.closePath();c.clip();
   }
   const args=[img,u,v,w,h,x-width/2,y-base*width/w,width,h*width/w];
-  c.drawImage(...args);
+  const lit=cueAge('signature')<.48||cueAge('unleash')<.84;
+  if(lit){
+    c.save();c.shadowColor='#060315';c.shadowBlur=13;
+    c.drawImage(...args);c.restore();
+  }else c.drawImage(...args);
   if(flash>0){
-    c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.52;c.drawImage(...args);c.restore();
+    c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.28*Math.min(1,flash*2);c.drawImage(...args);c.restore();
   }
   if(mask)c.restore();
 }

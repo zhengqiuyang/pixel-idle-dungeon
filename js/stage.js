@@ -1,13 +1,13 @@
 import {actor,snapshotEnemy} from './eclipse.js';
 import {cue,cueAge} from './cinema.js';
+import {stamp,sparks,pool,impact,ease,bell} from './vfx.js';
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const {sin,cos,PI}=Math;
 const unit=x=>Math.min(1,Math.max(0,x));
-let art,death,report,entrance,until=0;
+let art,death,report,entrance;
 export function resetStage(){
   art=death=report=entrance=null;
-  until=0;
 }
 export function stageEvent(type,p){
   if(type==='bossSpawn'||type==='bossFail')resetStage();
@@ -22,14 +22,14 @@ export function stageEvent(type,p){
     if(p.monster.isBoss)report={...p,start:performance.now()};
   }
 }
-export function pausedFrame(){return !reduced.matches && until>performance.now()}
 export function camera(c){
   c.save();
   if(reduced.matches)return;
-  const end=cueAge('finish'),crit=cueAge('crit');
-  const zoom=1+.105*unit(1-end/.42)**2+.046*unit(1-crit/.24)**2+.055*unit(1-cueAge('ascend')/.55);
-  if(Math.min(end,crit)<.035 && until<performance.now()-150)until=performance.now()+(end<.035?56:36);
-  c.translate(370*(1-zoom),224*(1-zoom));c.scale(zoom,zoom);
+  // A short, damped punch on the contact clock. Never skip a rendered frame.
+  const power=Math.max(.058*unit(1-cueAge('finish')/.38)**2,
+    .042*unit(1-cueAge('signature')/.32)**2,.023*unit(1-cueAge('crit')/.21)**2,
+    .046*unit(1-cueAge('ascend')/.55));
+  c.translate(-385*power,-222*power);c.scale(1+power,1+power);
 }
 function line(c,color,width,...points){
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();
@@ -47,17 +47,13 @@ function dissolve(c){
   const {tile,x,y}=death.image;
   const {spirit,fire}=death;
   c.save();
-  for(let i=0;i<225;i++){
-    const u=i%15*16,v=Math.floor(i/15)*16;
-    const a=unit(age*1.55-.52*(fire?(220-v)/220:sin(i*7)**2));
-    if(a>=1)continue;
-    c.globalAlpha=1-a;
-    const px=x+u+a*(spirit?sin(i+age*6)*21:(u-116)*.56+cos(i)*48);
-    const py=y+v+a*(spirit?-132:fire?-82:-80+140*a)+a*38*sin(i);
-    c.drawImage(tile,u,v,16,16,px,py,16*(1-a),16*(1-a));
-    if(i%4===0&&a>.12)orb(c,px,py,fire?9:5,fire?'#ff6318':spirit?'#48ffe2':'#a0cbff');
-  }
+  c.imageSmoothingEnabled=true;
+  c.globalAlpha=bell(age,.49,.035)**1.5;
+  c.drawImage(tile,x+(reduced.matches?0:ease(age*2)*13),y-(spirit?34:7)*age);
   c.restore();
+  const col=fire?'#ff7626':spirit?'#6bead4':'#cba877';
+  pool(c,x+120,y+186,72,42,col,unit(1-age*2.5)*.22);
+  sparks(c,x+120,y+170,age*.68,col,20,.94,11,true);
 }
 export function ritual(c,g,t){
   dissolve(c);
@@ -106,66 +102,56 @@ export function ritual(c,g,t){
   c.restore();
 }
 export function special(c,hx,[mx,my]=[370,190]){
-  const fin=cueAge('finish')/.38;
   const a=cueAge('art');
-  c.save();c.globalCompositeOperation='lighter';
-  if(fin<1){
-    c.globalAlpha=(1-fin)**2;
-    for(let i=0;i<3;i++){
-      const d=100-i*55;
-      line(c,'#ff8d17',12,231,226+d,603,226-d);
-      line(c,'#fff9c8',2,231,226+d,603,226-d);
+  if(a>=1.26||!art)return;
+  const {id,second}=art,t=reduced.matches?.35:a;
+  const alpha=bell(a,1.26,.45);
+  c.save();
+  c.globalAlpha=alpha;
+  if(id==='dragon'&&second){
+    for(let i=0;i<4;i++){
+      const p=unit((t-.22*i)/.28);
+      if(!p)continue;
+      const x=hx+59*sin(i*14);
+      stamp(c,8,x+109*(1-p),-61+289*p,73,154,bell(t-.22*i,.46,.21),.39);
+      if(p===1)impact(c,2,x,278,(t-.22*i-.28)/.39,110);
     }
-    orb(c,429,222,105,'#ffc624');
-  }
-  if(a<1.26&&art){
-    const {id,second}=art;
-    if(id==='dragon'&&second){
-      for(let i=0;i<4;i++){
-        const u=unit((a-.32*i+.23)/.24);
-        const x=hx+43*sin(i*13)+145*(1-u), y=275*u;
-        c.globalAlpha=u===1?unit(1-(a-i*.32)*5):u;
-        line(c,'#338fff',12,x,y,x+48,y-92);line(c,'#b4fcff',4,x,y,x+36,y-68);
-        orb(c,x,y,u===1?55:24,'#58cbff');
-      }
-    }else if(id==='dragon'){
-      c.globalAlpha=unit(1-a/.67);
-      for(let i=0;i<48;i++){
-        const q=(a*2.3+i/48)%1;
-        orb(c,mx+(hx-mx)*q,my+(245-my)*q+sin(i*7)*q*35,10+q*21,i%3?'#4999ee':'#90faff');
-      }
-    }else if(id==='seraph'||id==='void'){
-      const tone=id==='seraph'?'#ffdf88':'#b063ff';
-      c.globalAlpha=unit(1-a*.79);
-      for(let j=0;j<9;j++){
-        const u=unit((a-j*.055)*1.6),x=hx+85*cos(j*5);
-        if(id==='seraph'){
-          line(c,tone,7,x+70,0,x+70-70*u,298*u);
-          orb(c,x,298*u,17,tone);
-        }else orb(c,hx+190*(1-u)*cos(j+u*5),215+125*(1-u)*sin(j+u*5),19,tone);
-      }
-    }else if(id==='golem'){
-      for(let i=0;i<15;i++){
-        const q=unit((a-i*.012)/(second?1.09:.45));
-        const x=408-i*16,h=(second?84:40)*sin(q*PI)*(.7+.3*cos(i*7+a*24));
-        c.globalAlpha=1-q;
-        line(c,'#fa481b',6,x,299,x-10,294,x-20,300);
-        orb(c,x,299-h,13,'#ff6911');
-        line(c,'#ffb62c',3,x,298,x-4,295-h);
-      }
-    }else if(['boneLord','treant','vampire'].includes(id)&&second){
-      c.globalAlpha=unit(1-a/.84);
-      for(let i=0;i<23;i++){
-        const q=(a*1.85+i/23)%1;
-        orb(c,hx+(440-hx)*q,237-54*sin(q*PI)+17*sin(i*3+a*16),11,id==='vampire'?'#f82947':'#36ffd5');
-      }
-    }else if(!second){
-      c.globalAlpha=unit(1-a/.64);
-      for(let i=0;i<3;i++)orb(c,344+39*i,291-87*a,42,id==='boneLord'?'#58ffc1':'#ffab38');
-    }else{
-      c.globalAlpha=unit(1-a/.42);
-      for(let i=0;i<16;i++)line(c,'#ff7938',1+i%3,478,224+4*i,hx-28,205+i*6);
+  }else if(id==='dragon'){
+    const f=bell(t,.78,.32);
+    const dx=hx-mx,dy=240-my;
+    // A directed icy jet widens toward the target.
+    for(let i=0;i<6;i++){
+      const p=(i*.167+t*2.34)%1;
+      stamp(c,11,mx+p*dx,my+p*dy,30+p*78,21+p*72,f*.8,t+i);
+      pool(c,mx+p*dx,my+p*dy,26,11+18*p,'#48aaff',f*.39);
     }
+    stamp(c,9,hx,279,111,74,f);
+  }else if(id==='seraph'||id==='void'){
+    for(let i=0;i<6;i++){
+      const v=t-i*.092;
+      if(v<0)continue;
+      const u=unit(v*2.1),x=hx+71*cos(i*5);
+      if(id==='seraph')stamp(c,0,x+62*(1-u),-80+307*u,81,146,bell(v,.69,.44),.23);
+      else{
+        const r=182*(1-u),b=i+u*3;
+        stamp(c,13,hx+r*cos(b),210+.68*r*sin(b),106,53,bell(v,.6,.37),b+PI);
+      }
+    }
+  }else if(id==='golem'){
+    for(let i=0;i<9;i++){
+      const q=unit((t-i*.056)/(second?.79:.46));
+      const h=sin(q*PI)*(second?100:61);
+      if(h>1)stamp(c,6,409-i*32,300-h/2,68,h,.95);
+    }
+  }else if(['boneLord','treant','vampire'].includes(id)&&second){
+    for(let i=0;i<9;i++){
+      const q=(t*1.85+i/9)%1;
+      stamp(c,id==='vampire'?29:30,hx+(440-hx)*q,237-54*sin(q*PI)+17*sin(i*3+t*16),33,48,bell(t,.84,.23),1.37);
+    }
+  }else if(!second){
+    for(let i=0;i<3;i++)stamp(c,id==='boneLord'?30:29,344+39*i,286-67*t,57,102,bell(t,.73,.17));
+  }else{
+    for(let i=0;i<3;i++)stamp(c,17,421-ease(t*3)*174,223+i*16,-151,152,bell(t,.45,.12),i*.23);
   }
   c.restore();
 }
@@ -214,10 +200,10 @@ export function stageHUD(c,g){
   if(report&&performance.now()-report.start<2600){
     ribbon(c,94,report.monster.name+' 已击破  ·  '+report.seconds.toFixed(1)+'s  ·  '+report.peak+' 连击  ·  打断 '+report.breaks+' 次  ·  +'+report.gold+' 金币  ·  +'+report.monster.xp+' 经验','#ffdf88',12);
   }else if(g.active&&g.boss){
-    if(g.exposed)ribbon(c,125,g.move+(g.attempted?'  ·  反击落空':g.ready?'  ·  立即反击！':'  ·  蓄力中'),'#ffaf76',14);
-    else if(cueAge('ascend')<1.2)ribbon(c,125,'Ⅱ   狂暴觉醒   ·   '+g.move,'#ff9266',15);
-    else if(art&&cueAge('art')<.78)ribbon(c,125,art.move,'#ffab88',14);
-    else if(g.minions)ribbon(c,125,'护卫 × '+g.minions+'  ·  减伤 30%','#b9fcef',12);
+    if(g.exposed)ribbon(c,85,g.move+(g.attempted?'  ·  反击落空':g.ready?'  ·  立即反击！':'  ·  蓄力中'),'#ffaf76',14);
+    else if(cueAge('ascend')<1.2)ribbon(c,85,'Ⅱ   狂暴觉醒   ·   '+g.move,'#ff9266',15);
+    else if(art&&cueAge('art')<.78)ribbon(c,85,art.move,'#ffab88',14);
+    else if(g.minions)ribbon(c,85,'护卫 × '+g.minions+'  ·  减伤 30%','#b9fcef',12);
   }
   c.restore();
 }

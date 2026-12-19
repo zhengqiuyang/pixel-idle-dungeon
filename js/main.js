@@ -46,7 +46,7 @@ import { BALANCE, floorName, RARITY_NAMES, SLOT_NAMES, UPGRADES, rollItem } from
 import { themeForFloor } from "./themes.js";
 import { queueHit, advanceHits, drawHits, recoil, clearHits } from "./impact.js";
 import { showDrop, dropSpeed, drawDrop, retinue, flourish, paintProcs, resetLoot } from "./spectacle.js";
-import { stageEvent, resetStage, pausedFrame, camera, ritual, special, stageHUD } from "./stage.js";
+import { stageEvent, resetStage, camera, ritual, special, stageHUD } from "./stage.js";
 import { updateMusic, initAudio, setMuted, sfx, soundContact } from "./audio.js";
 import { initUI, refreshUI, addLog, showOfflineModal } from "./ui.js";
 import {
@@ -63,7 +63,7 @@ import {encounters,forms as ascensions} from './chapters.js';
 import { arena, actor, royal } from "./eclipse.js";
 import { knight } from "./knight.js";
 import { landscape } from "./landscape.js";
-import { cue, cueAge, resetCues, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
+import { cue, cueAge, resetCues, advanceCues, behind, foreground, collect, receipt, companion, ward, shield, number } from "./cinema.js";
 import { mountGuard } from "./guard.js";
 import * as combat from "./combat.js";
 
@@ -169,6 +169,9 @@ function spawnFx(mod, opts, opts2 = {}) {
     if (mod === damageNumber) {
       return number(opts.text, opts.palette?.[5] || "#fff1d2", false, opts.text.startsWith("+"));
     }
+    // Pixel effects belong to the classic renderer. The HD timeline owns
+    // the same contacts, status cues and rewards without a second overlay.
+    if(opts2.stage!=='back')return;
   }
   const fx = createFx(mod, opts);
   fxs.push({ fx, stage: opts2.stage || "front", transient: opts2.transient ?? null, age: 0 });
@@ -717,7 +720,7 @@ function handleEvent(type, p) {
   if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
   if(type==='plunder')addLog('截获宝袋，获得三件装备！');
   if(type==='transcend'){sfx.transform();addLog(ascensions[p.job].slice(0,2).join(' · '))}
-  if(type==='unleash'){cue('finish');sfx[p.job]();sfx.awaken()}
+  if(type==='unleash'){cue('unleash');cue('finish');sfx[p.job]();sfx.awaken()}
   stageEvent(type,p);
   flourish(type,p);
   if(type==="enemyStrike") enemyRush=.25;
@@ -727,7 +730,10 @@ function handleEvent(type, p) {
   }
   if(type==="kill" && p.monster.isBoss)addLog("首领战 "+p.seconds.toFixed(1)+" 秒 · 最高 "+p.peak+" 连击 · 打断 "+p.breaks+" 次");
   if (p.source && p.dmg > 0) queueHit(type,p);
-  if (type === "hit" || type === "crit") cue("slash");
+  if(type==='lightning')cue('bolt');
+  if(type==='dotApply')cue(p.kind==='bleed'?'bleed':'burn');
+  if(type==='poison'||(type==='chill'&&!p.oracle))cue(type);
+  if(!classic&&(type==='gold'||type==='autosell'))collect(p.amount);
   if (type === "bossSpawn") cue("boss");
   if (type === "skillCast") cue(p.skillId);
   if (type === "companionSkill") cue(p.id);
@@ -1000,7 +1006,8 @@ function findUpgrade(id) {
 }
 
 import { jobs,equipmentForm,forms } from './jobs.js';
-import { drawArts,drawCharge } from './regalia.js';
+import {drawArts} from './arts.js';
+import { drawCharge } from './regalia.js';
 
 import {myth,protectedItem} from './smithing.js';
 import {mountCrown} from './crown.js';
@@ -1657,7 +1664,6 @@ function drawHdBackground(nowSec, dx, dy) {
 // ---------------------------------------------------------------------------
 
 function render() {
-  if (pausedFrame()) return;
   camera(ctx);
   const nowSec = performance.now() / 1000;
   let dx = 0, dy = 0;
@@ -1695,7 +1701,9 @@ function render() {
   }
 
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
-  behind(ctx,nowSec,fire,classic ? 0 : heroOffset);
+  const hx=220+(classic?0:heroOffset);
+  if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,true);
+  behind(ctx,nowSec,fire,hx-220);
   retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
   aura(ctx,g,nowSec,220+heroOffset);
   let usedFallback = false;
@@ -1815,23 +1823,20 @@ function render() {
     ctx.drawImage(fallbackCanvas, dx, dy, VIEW_W, VIEW_H);
   }
 
-  // ④ 前景 pixelfx 特效（透明合成后 2x 像素风放大覆盖）
-  fxFrame.color.fill(0);
-  fxFrame.light.fill(0);
-  for (const inst of fxs) if (inst.stage === "front") inst.fx.draw(fxFrame);
-  composite(fxFrame, fxImgData.data, null, 1);
-  fxCtx.putImageData(fxImgData, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.save();
-  if (!classic) ctx.globalAlpha = .68;
-  ctx.drawImage(fxCanvas, dx, dy, VIEW_W, VIEW_H);
+  if(classic){
+    fxFrame.color.fill(0);
+    fxFrame.light.fill(0);
+    for(const inst of fxs)if(inst.stage==='front')inst.fx.draw(fxFrame);
+    composite(fxFrame,fxImgData.data,null,1);
+    fxCtx.putImageData(fxImgData,0,0);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(fxCanvas,dx,dy,VIEW_W,VIEW_H);
+  }
+  paintProcs(ctx,g,hx);
+  foreground(ctx,hx);
+  if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,false);
+  special(ctx,hx,mouth);
   ctx.restore();
-  foreground(ctx,fire,state.job);
-  if(!classic)drawArts(ctx,state,220+heroOffset,g);
-  special(ctx,220+heroOffset,mouth);
-  ctx.restore();
-  paintProcs(ctx,g,220+(classic?0:heroOffset));
-  drawHits(ctx);
   stageHUD(ctx,g);
   if(!classic&&!debugScene)drawCharge(ctx,state,g);
 
@@ -1843,7 +1848,11 @@ function render() {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
   finale(ctx,g,nowSec);
-  drawDrop(ctx);
+  if(!g.casting){
+    drawHits(ctx);
+    if(hdBg)receipt(ctx);
+    drawDrop(ctx);
+  }
 }
 
 if (!debugScene) guardUI = mountGuard(state);
@@ -1888,14 +1897,15 @@ function tick(now) {
   advanceHits(dt,hit=>{
     if(crown&&crown.scene!=='battle')return;
     soundContact(hit);
-    if(hit.job===state.job){
+    if(hit.job===state.job&&!hit.skillId){
       cue('touch-'+hit.job);
       if(hit.ultimate){
+        cue('signature');
         cue('art-'+hit.job);
         sfx[hit.job]();
       }
     }
-    if(hit.finisher){cue("finish");sfx.finish()}
+    if(hit.finisher){cue("finish");if(!hit.ultimate)sfx.finish()}
     else if(hit.crit && !hit.party)cue("crit");
   });
   updateFx(dt);

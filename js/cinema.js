@@ -1,5 +1,29 @@
 // Layered combat choreography in 640 × 360 screen space.
-const {sin, cos, PI, pow}=Math, tau=PI*2;
+import {unit,ease,stamp,hues,impact,sparks,pool,arc,wave,bell,still} from './vfx.js';
+const {sin,cos,PI}=Math,tau=PI*2;
+let reward=0;
+export function collect(amount){
+  if(cueAge('gold')>.28){reward=0;cue('gold')}
+  reward+=amount;
+}
+export function receipt(c){
+  const t=cueAge('gold')-.18;
+  if(t<0||t>.92||!reward)return;
+  const a=unit(t*9)*bell(t,.92,.54);
+  const x=566,y=89+(still?.matches?0:9*(1-ease(t*5)));
+  c.save();c.globalAlpha=a;
+  c.font='bold 14px Georgia,serif';c.textAlign='left';
+  const text='+'+reward,w=Math.min(74,c.measureText(text).width);
+  const l=x-w*.5;
+  const bg=c.createLinearGradient(l-46,0,l+w+30,0);
+  bg.addColorStop(0,'#170c1000');bg.addColorStop(.26,'#211118dd');
+  bg.addColorStop(.72,'#211118cc');bg.addColorStop(1,'#170c1000');
+  c.fillStyle=bg;c.fillRect(l-46,y-13,w+76,26);
+  stamp(c,28,l-14,y,24,24,1,still?.matches?0:t*.92);
+  c.lineWidth=3;c.strokeStyle='#241111';c.strokeText(text,l,y+5,74);
+  c.fillStyle='#ffdf90';c.fillText(text,l,y+5,74);
+  c.restore();
+}
 const cues=new Map();
 export function cueAge(id){return cues.get(id) ?? Infinity}
 export function resetCues(){
@@ -40,95 +64,53 @@ function seal(c,x,y,r,a,col){
   }
   c.restore();
 }
-function volley(c,x,y,p,n,col){
-  if(p<0||p>1)return;
-  c.save();c.globalAlpha*=1-p;
-  for(let i=0;i<n;i++){
-    const a=i*2.4,d=(30+i*71%128)*Math.sqrt(p);
-    const u=cos(a)*d,v=sin(a)*d*.74;
-    stroke(c,i%3?col:"#fff9d2",1+i%3,x+u,y+v+60*p*p,x+u*1.18,y+v*1.18+60*p*p);
-  }
-  c.restore();
-}
 export function behind(c,t,blaze,offset=0){
-  c.save();
-  const boss=cues.get("boss");
+  const x=220+offset;
+  const boss=cueAge('boss');
   if(boss<1.45){
-    c.save();
-    c.globalAlpha=Math.min(1,boss*6,(1.45-boss)*2);
-    c.fillStyle="#23001d88";c.fillRect(0,0,640,360);
-    c.globalCompositeOperation="lighter";
-    seal(c,454,211,96+15*sin(boss*4),boss*.8,"#ff3046");
-    seal(c,454,211,72,-boss,"#ff8648");
-    c.restore();
+    const a=unit(Math.min(boss*6,(1.45-boss)*2));
+    pool(c,455,219,194,181,'#2e031e',a*.85);
+    stamp(c,31,457,211,254,251,a*.89,boss*.45);
   }
-  const p=cues.get("sun")/1.28;
-  if(p<1){
-    const a=Math.min(1,p*12,(1-p)*3);
-    c.fillStyle="rgba(9,3,28,"+a*.57+")";c.fillRect(0,0,640,360);
-    c.globalCompositeOperation="lighter";c.globalAlpha=a;
-    seal(c,450,196,Math.min(101,35+p*400),p*1.5,"#ffc354");
-    seal(c,450,196,59,-p*2.6,"#fb6631");
-    for(let i=-2;i<=2;i++){
-      const x=450+i*32;
-      const y=300*Math.min(1,Math.max(0,(p-.09-Math.abs(i)*.044)*6));
-      const w=(i?12:26)*Math.min(1,(1-p)*2);
-      stroke(c,"#ff47162a",w*2.4,x,0,x,y);
-      stroke(c,"#ff952078",w,x,0,x,y);
-      stroke(c,"#fff59c",w*.26,x,0,x,y);
-    }
+  const sun=cueAge('sun');
+  if(sun<1.12){
+    const f=unit(sun*9)*bell(sun,1.12,.43);
+    stamp(c,2,x,207,220,220,.7*f,sun*.59);
+    stamp(c,1,x,190,307,184,.86*f);
   }
-  c.globalCompositeOperation="lighter";
-  if(blaze>0){
-    c.save();c.translate(220+offset,298);c.scale(1,.24);
-    c.globalAlpha=Math.min(.85,blaze);
-    seal(c,0,0,54,t*1.7,"#ff9840");c.restore();
+  if(blaze>0)stamp(c,29,x,252,142,142,unit(blaze)*(.56+.08*sin(t*7)));
+  for(const [id,n] of [['irene',30],['warcry',29],['shield',10]]){
+    const q=cueAge(id);
+    if(q<.96)stamp(c,n,x,258-q*53,138,164,.8*sin(q*PI),n===10?q*.8:0);
   }
-  for(const [id,x,y,r,col] of [["shield",220,251,58,"#43dfff"],["warcry",220,246,70,"#ff683d"],["irene",220,254,50,"#ffdf65"],["vera",452,241,55,"#b659ff"]]){
-    const q=cues.get(id);
-    if(q<1){c.globalAlpha=Math.sin(q*PI);seal(c,x===220?x+offset:x,y,r*(.65+q*.5),q*2,col)}
-  }
-  c.restore();
 }
-export function foreground(c,blaze,job='knight') {
-  c.save();c.globalCompositeOperation="lighter";
-  const hit=cues.get("incoming")/.26;
-  if(hit<1){
-    const u=225+215*(1-Math.min(1,hit*3));
-    c.globalAlpha=1-hit;
-    stroke(c,"#ff665c",3,u,234,u+40,238,u+80,232);
-    volley(c,245,244,hit,16,"#ff5839");
-    c.globalAlpha=1;
+export function foreground(c,hx){
+  const hit=cueAge('incoming');
+  if(hit<.28){
+    impact(c,1,hx+19,239,hit/.28,71,.69);
+    sparks(c,hx+19,229,hit,hues[1],9,.68);
   }
-  const counter=cueAge("parry")/.4;
-  const p=counter<1 ? Math.max(0,(counter-.23)/.72) : cues.get("slash")/.29;
-  if(job==='knight'&&p<1){
-    c.globalAlpha=sin(PI*pow(p,.7));
-    c.save();c.translate(300+95*p,233);
-    if(counter<1)c.scale(1,-1);
-    c.rotate(.28);
-    for(let j=0;j<3;j++){
-      c.beginPath();c.moveTo(-86,-66);
-      c.quadraticCurveTo(120+j*5,-49,86,68);
-      c.quadraticCurveTo(98+j*14,-39,-86,-66);
-      c.fillStyle=j===0?(blaze?"#ff7923":"#35abff"):j===1?"#fffbcc":"#ffffff";c.fill();
-    }
-    c.restore();c.globalAlpha=1;
-  }
-  for(const [id,col,count] of [["sun","#ffa52a",56],["crack","#ff8637",30],["crit","#ffda78",18],["kai","#fb2f5d",20],["vera","#ba70ff",24]]){
-    const q=cues.get(id);
-    volley(c,450,id==="crack"?295:253,id==="sun"?(q-.21)/.82:q/.5,count,col);
-    if(id==="crack"&&q<.6){
-      c.globalAlpha=1-q/.6;
-      for(let i=-3;i<=3;i++){
-        const h=(108-19*Math.abs(i))*sin(q/.6*PI);
-        stroke(c,"#ff8833",6,450+i*19,298,450+i*26,298-h);
-        stroke(c,"#fffad3",2,450+i*19,298,450+i*26,298-h);
-      }
-      c.globalAlpha=1;
+  const heavy=cueAge('signature')<.43||cueAge('unleash')<.64;
+  const ground=cueAge('crack');
+  if(ground<.68){
+    const a=bell(ground,.68,.19)*(heavy?.39:.94);
+    stamp(c,7,450,296,222*ease(ground*9),44,a);
+    stamp(c,25,448,286-60*ease(ground*4)+103*ground**2,182,82,a);
+    if(!heavy){
+      wave(c,450,298,ground/.48,hues[1]);
+      sparks(c,450,292,ground,hues[0],22,.87,2,true);
     }
   }
-  c.restore();
+  const bolt=cueAge('bolt'),vera=cueAge('vera'),kai=cueAge('kai');
+  if(bolt<.33)stamp(c,27,458,147,141,205,bell(bolt,.33,.08)*(heavy?.37:.95),-.57);
+  if(vera<.41)stamp(c,27,328,237,223,183,bell(vera,.41,.1)*(heavy?.32:.82),.66);
+  if(kai<.42)arc(c,3,427,241,kai/.42,117,-.79,heavy?.34:.86);
+  for(const [id,n] of [['burn',29],['bleed',21],['poison',30],['chill',9]]){
+    const u=cueAge(id);
+    if(u<1.4&&u<cueAge('fall')){
+      stamp(c,n,id==='poison'?hx:460,270,84,68,bell(u,1.4,.21)*.61);
+    }
+  }
   drawLabels(c);
 }
 
@@ -188,50 +170,33 @@ export function shield(seconds) {
 }
 export function number(text,color,crit,heal){
   const same=labels.filter(l=>l.heal===heal);
+  const prev=same.at(-1);
+  if(heal&&prev?.t<.2){
+    prev.text='+'+(Number(prev.text)+Number(text));return;
+  }
   const lane=[0,1,2,3,4].find(n=>!same.some(l=>l.lane===n));
   if(lane==null) labels.splice(labels.indexOf(same[0]),1);
   labels.push({text,color,crit,heal,lane:lane??same[0].lane,t:0});
 }
 // Status effects add light only. They never draw their own character.
 export function ward(c,x,t,lift=0,rage=0){
-  c.save();
-  c.globalCompositeOperation="lighter";
-  c.translate(x,300-lift);
   if(rage>0){
-    for(let i=0;i<14;i++){
-      const p=(t*1.4+i*.618)%1;
-      const u=sin(i*4+t)*43;
-      c.globalAlpha=sin(p*PI)*.82;
-      stroke(c,i%2?"#ff7639":"#ffca55",1.6,u,-p*84,u+sin(t*7+i)*3,-p*84-5);
+    const p=still?.matches?0:t;
+    for(let i=0;i<9;i++){
+      const u=(p*1.3+i*.618)%1;
+      const dx=sin(i*4+p)*42;
+      pool(c,x+dx,297-lift-u*84,2.2,4.3,i%2?'#ff7639':'#ffdc92',sin(u*PI));
     }
   }
-  for(const [id,color] of [["heal","#69ffc5"],["level","#ffd269"],["revive","#fff6be"]]){
+  for(const [id,n] of [['heal',30],['level',3],['revive',1]]){
     const q=cueAge(id);
     if(q>=1)continue;
-    c.globalAlpha=sin(q*PI);
-    c.save();c.translate(0,-105*q);c.scale(1,.21);
-    seal(c,0,0,41+q*12,q*2,color);
-    c.restore();
-    for(let i=0;i<12;i++){
-      const a=i*2.4;
-      const u=sin(a)*46, v=-q*120+cos(a)*14;
-      stroke(c,color,1.5,u,v,u,v-6);
-      stroke(c,color,1.5,u-3,v-3,u+3,v-3);
-    }
+    const u=still?.matches?.45:q;
+    stamp(c,n,x,270-lift-85*u,n===1?165:96,117,sin(q*PI)*.79);
   }
-  c.restore();
-
   if(shieldDuration<=0)return;
-  c.save();c.translate(x,242-lift);
-  c.globalAlpha=Math.min(.85,shieldDuration*5);
-  c.strokeStyle="#85eaff";c.lineWidth=2;
-  c.beginPath();c.arc(0,0,60,0,tau);c.stroke();
-  c.fillStyle="#53d9ff15";c.fill();
-  for(let i=0;i<6;i++){
-    c.rotate(tau/6);
-    c.beginPath();c.arc(0,0,63,t*.8,t*.8+.43);c.stroke();
-  }
-  c.restore();
+  const strength=cueAge('signature')<.45?.32:.53;
+  stamp(c,26,x,235-lift,145,162,unit(shieldDuration*4)*(strength+.05*sin(t*4)),.08*sin(t*2));
 }
 function drawLabels(c){
   c.save();c.textAlign="center";c.lineWidth=4;c.lineJoin="round";c.strokeStyle="#130a23";
