@@ -675,9 +675,11 @@ function shake(sec) {
 // ---------------------------------------------------------------------------
 // 存档：载入 + 派生 + 离线结算（数值入账先于 initUI，首帧面板即最新进度）
 // ---------------------------------------------------------------------------
+import { depth } from './data.js';
 import { expedition, snapshot } from './pilot.js';
+import { drawLegion } from './legion-art.js';
 import { paintTechnique } from './technique-art.js';
-import { soundTechnique } from './audio.js';
+import { soundLegion, soundTechnique } from './audio.js';
 const state = loadGame();
 computeDerived(state);
 const departure = snapshot(state);
@@ -712,6 +714,18 @@ let guardUI,crown;
 let enemyRush=0;
 function handleEvent(type, p) {
   pilot.event(type,p);
+  if(type==='discovery'){
+    addLog((p.key==='realm'?'突破境界':p.key==='egg'?'发现':p.key==='done'?'远征':p.new?'首次收录':'进化')+' · '+p.name);
+    if(p.key==='realm'||p.key==='souls'){
+      cue('ascension');
+      if(crown?.scene==='battle')sfx.awaken();
+    }
+    return;
+  }
+  if(type==='legion'&&crown?.scene==='battle'){
+    cue('host-'+p.unit.key+p.unit.i);
+    if(p.unit.boss)soundLegion(p.unit);
+  }
   if(type==='technique'){
     if(crown?.scene==='battle'){
       cue('tech-'+p.id);
@@ -1356,7 +1370,7 @@ const actions = {
     switch (eff.type) {
       case "goldGain": {
         const rawVal = Math.max(1, Math.round(Number(eff.value) || 50));
-        const scaled = Math.round(rawVal * Math.pow(1.15, Math.max(0, (state.floor || 1) - 1)));
+        const scaled = Math.round(rawVal * Math.pow(1.15, depth(state.floor)));
         state.gold = (Number(state.gold) || 0) + scaled;
         if (state.stats) state.stats.totalGold = (Number(state.stats.totalGold) || 0) + scaled;
         sfx.coin();
@@ -1417,7 +1431,7 @@ const actions = {
           sfx.levelup();
           outcome = `获得遗物：${rObj ? rObj.name : pickedId}（${rObj ? rObj.desc : ""}）`;
         } else {
-          const bonusGold = Math.round(150 * Math.pow(1.15, Math.max(0, (state.floor || 1) - 1)));
+          const bonusGold = Math.round(150 * Math.pow(1.15, depth(state.floor)));
           state.gold = (Number(state.gold) || 0) + bonusGold;
           outcome = `遗物已全收集，折算获得 ${bonusGold} 金币`;
         }
@@ -1530,6 +1544,8 @@ document.addEventListener('visibilitychange',()=>{
   const result=grantOffline(state,seconds);
   if(!result)return;
   syncHeroSkillUnlocks(state);
+  resetCues();clearHits();resetStage();resetLoot();resetBattle();
+  combat.init(state,hooks);
   saveGame(state);
   addLog('离线归来 · '+result.minutes+' 分钟 · 金币 +'+result.gold+' · 连招修习 '+result.practice+' 次');
   if(document.getElementById('modal-overlay').classList.contains('hidden'))showOfflineModal(result);
@@ -1743,6 +1759,7 @@ function render() {
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
   const hx=220+(classic?0:heroOffset);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,true);
+  if(!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,true);
   paintTechnique(ctx,hx,state,true,combat.view.hero.clock);
   behind(ctx,nowSec,fire,hx-220);
   retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
@@ -1805,6 +1822,11 @@ function render() {
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
       const shown=(g.boss||g.thief)&&royal(ctx,g.thief?7:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
       if(shown&&g.enemy==='dragon')mouth=[mv.x*2-86,211];
+      const mutation=g.wild%4;
+      if(!shown&&mutation){
+        ctx.save();
+        ctx.filter=['','brightness(1.4) saturate(1.7)','hue-rotate(127deg)','sepia(.8) saturate(2)'][mutation];
+      }
       if(!shown)drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
         breathing:cueAge("art")<.67,
         flight: g.enemy==="dragon" ? 50*(g.exposed?progress:Math.max(0,1-cueAge("art")/.68)) : 0,
@@ -1815,6 +1837,7 @@ function render() {
         scaleY: 1 + breath,
         scaleX: 1 - breath * 0.6,
       });
+      if(!shown&&mutation)ctx.restore();
     }
 
     // ③ 伙伴小队（薇拉→艾琳→凯）
@@ -1846,7 +1869,7 @@ function render() {
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
     if(!transformed(ctx,g,nowSec,hv.x*2+heroOffset,hAnim,hv.flash))drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
-      job:state.job,eq:state.equipped,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
+      job:state.job,eq:state.equipped,eternal:state.eternal,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
       kneel:cueAge("down")<.42,cast:Math.min(cueAge("shield"),cueAge("warcry"))<.42,
       alpha: hv.alpha,
       flash: hv.flash,
@@ -1876,6 +1899,7 @@ function render() {
   paintProcs(ctx,g,hx);
   foreground(ctx,hx);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,false);
+  if(!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,false);
   paintTechnique(ctx,hx,state,false,combat.view.hero.clock);
   special(ctx,hx,mouth);
   ctx.restore();
@@ -1912,7 +1936,7 @@ function tick(now) {
       const delta=dt*dropSpeed(combat.view.phase);
       combat.update(delta);
       const overlay=document.getElementById('modal-overlay');
-      const editing=!overlay.classList.contains('hidden')&&!overlay.querySelector('.pilot-book,.offline');
+      const editing=!overlay.classList.contains('hidden')&&!overlay.querySelector('.pilot-book,.offline,.eternal');
       pilot.tick(delta,editing||!!document.querySelector('.myth-reveal'));
     }
     if(crown.scene==='battle')updateMusic(combat.guardState());

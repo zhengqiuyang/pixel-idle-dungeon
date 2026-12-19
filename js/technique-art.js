@@ -1,3 +1,4 @@
+import { rank } from './eternity.js';
 import { cueAge } from './cinema.js';
 import { byId,stars,mastery,spiritTier,potency } from './techniques.js';
 import { unit,ease,bell,stamp,pool,sparks,wave,streak,still } from './vfx.js';
@@ -14,7 +15,7 @@ function halo(c,x,s,back,clock){
   const amount=Math.min(6,Math.ceil(count/4));
   if(back&&count>=9){
     const span=110+count*2+sin(t*2)*4;
-    stamp(c,count>=18?1:3,x,222,span,110,.29+count*.007);
+    if(!s.eternal||s.eternal.small||rank(s.eternal)<3)stamp(c,count>=18?1:3,x,222,span,110,.29+count*.007);
     if(count===27)stamp(c,2,x,217,154,154,.31,t*.22);
     // Each ten different treasures adds another orbiting, gold-edged gem.
     const gems=Math.min(5,Math.floor(s.collection.length/10));

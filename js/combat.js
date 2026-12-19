@@ -79,7 +79,7 @@
 // ============================================================================
 
 import {
-  BALANCE, CRIT_CAP, BOSS_ROSTER, monsterFor, rollDamage, rollItem,
+  BALANCE, CRIT_CAP, BOSS_ROSTER, MOB_ROSTER, monsterFor, rollDamage, rollItem,
 } from "./data.js";
 // 命名空间导入：UNIQUES / uniqueById 由 M3 刷宝里程碑并行交付到 data.js，
 // 缺失导出时访问得到 undefined（ESM 命名空间取属性不抛错），引擎静默空转。
@@ -96,6 +96,7 @@ import {
 import {build,discover} from './builds.js';
 import {bossBounty,gemMods,recycle} from './smithing.js';
 import {uniqueItem,rollUniqueItem} from './data.js';
+import {variant,credit,nextFloor,rank,realms,unitSkill,squad,hasMiracle} from './eternity.js';
 import { byId, chooseMove, stars, mastery, spiritTier, potency } from './techniques.js';
 import { jobs, jobId } from "./jobs.js";
 export const HERO_X = 110;
@@ -138,9 +139,10 @@ const lanes=[[543,288],[364,287],[509,192],[589,213],[387,199],[597,302]];
 function reserve(data,i){
   const [x,y]=lanes[i];
   if(y<240){
-    const flyer=[['bat','蝙蝠'],['ghost','幽灵'],['imp','小恶魔']][(i+chapter(S.floor).i)%3];
-    Object.assign(data,{id:flyer[0],sprite:flyer[0],name:flyer[1]});
+    const fliers=chapter(S.floor).mobs.filter(m=>[1,6,7].includes(m));
+    Object.assign(data,MOB_ROSTER[fliers[i%fliers.length]]);
   }
+  variant(S,data);
   return {data,x,y,hp:data.hp,timer:1.6+i*.37,flash:0};
 }
 function muster(data,idx){
@@ -155,6 +157,7 @@ function muster(data,idx){
   const count=Math.min(remaining,eventId==='raid'?7:idx===3?4:3);
   const troop=[data];
   for(let i=1;i<count;i++)troop.push(monsterFor(S.floor,idx+i));
+  variant(S,data);
   for(const m of troop){
     if(eventId==='raid')m.gold*=2;
     if(eventId==='rift')m.hp=Math.ceil(m.hp*1.3);
@@ -925,10 +928,11 @@ function spawnMonster() {
 }
 
 function advanceFloor() {
-  S.floor += 1;
-  S.frontier=Math.max(S.floor,S.frontier||1);
+  const cleared=S.floor;
+  S.floor=nextFloor(S);
+  S.frontier=Math.max(cleared+1,S.floor,S.frontier||1);
   S.killsOnFloor = 0;
-  S.bestFloor = Math.max(1, Math.floor(Number(S.bestFloor) || 1), S.floor);
+  S.bestFloor = Math.max(S.bestFloor||1,S.frontier);
   if (S.floor >= 20) addChronicle(S, MILESTONE_TEXTS.floor20, "floor20");
   if (S.floor >= 50) addChronicle(S, MILESTONE_TEXTS.floor50, "floor50");
   emit("floorAdvance", { floor: S.floor });
@@ -956,6 +960,8 @@ function advanceFloor() {
 // ---------------------------------------------------------------------------
 function onKill(m=monster.data,side=false) {
   gain(10);
+  credit(S,m,p=>emit('discovery',p));
+  computeDerived(S);
   const b=build(S);
   if(b.harvester)followers.shades=4;
   if(b.deathlord)followers.bones=Math.min(6,followers.bones+2);
@@ -1407,6 +1413,15 @@ function heroStrike(mult, source, opts = {}) {
   const r = rollDamage(atk, effMonDef(m), execute?1:effCrit(mods));
   const double=!!(b.infinity&&r.crit&&Math.random()<.5);
   if(double)r.damage*=2;
+  if(hasMiracle(S.eternal,0)&&S.hero.hpNow<S.hero.maxHp*.4)r.damage*=1.5;
+  if(r.crit&&hasMiracle(S.eternal,4))healHero(Math.ceil(S.hero.maxHp*.02),mods);
+  if(opts.ultimate){
+    if(hasMiracle(S.eternal,1))healHero(Math.ceil(S.hero.maxHp*.08),mods);
+    if(hasMiracle(S.eternal,2))applyBurn(S.hero.atk*.6,4,mods);
+    if(hasMiracle(S.eternal,3))monster.freeze=Math.max(monster.freeze,1.5);
+    if(hasMiracle(S.eternal,5))gain(12);
+    if(rank(S.eternal)>=6)r.damage+=S.hero.atk*2;
+  }
   if(b.sun||b.star)r.damage*=b.sun?1.1:1.12;
   if(b.ember>=2)r.damage*=1.15;
   if(b.blood>=2&&S.hero.hpNow<S.hero.maxHp*.5)r.damage*=1.4;
@@ -1494,7 +1509,7 @@ export function guardState() {
     bones:followers?.bones||0,shades:followers?.shades||0,freeze:active?monster.freeze:0,poison:active?monster.poison:0,
     chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
-    enemy: monster?.data.id, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
+    wild:monster?.data.wild,enemy: monster?.data.id, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
     active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
     exposed: active && monster.data.isBoss && swing % 3 === 2,
     ready: active && !attempted && monTimer <= GUARD_WINDOW,
@@ -1845,7 +1860,35 @@ export function triggerBossRush() {
 // ---------------------------------------------------------------------------
 // 生命周期
 // ---------------------------------------------------------------------------
+let hostTimers;
+function callLegion(dt){
+  const e=S.eternal;
+  if(!e||phase!=='fight')return;
+  for(const key of ['souls','pets']){
+    const timer=hostTimers[key];
+    if((timer.left-=dt)>0)continue;
+    const squadIds=squad(e,key);
+    if(!squadIds.length){timer.left=.65;continue}
+    const skill=unitSkill(e,key,squadIds[timer.turn++%squadIds.length]);
+    const {z,tier,boss,area,amount}=skill;
+    timer.left=(boss?9:4)/squadIds.length;
+    const mods=collectMods();
+    let damage=S.hero.atk*amount;
+    if(z===0&&monster.hpNow<monster.maxHp*.4)damage*=1.8;
+    if(z===1||z===4)healHero(Math.ceil(S.hero.maxHp*(boss ? .055:.017)*tier),mods);
+    if(z===2)applyBurn(S.hero.atk*.22*tier,3,mods);
+    if(z===3)monster.freeze=Math.max(monster.freeze,(boss ? .62:.21)*tier);
+    if(z===5)gain(5*tier);
+    if(z===6)damage*=monster.data.isBoss?2:1.2;
+    if(z===7){monster.minions=0;gain(20);damage*=1.5}
+    dealToMonster(Math.ceil(damage),'companion','legion',{unit:skill,area});
+    // Stagger simultaneous hits. A replacement target gets its own frame.
+    break;
+  }
+}
+
 export function init(state, h) {
+  hostTimers={pets:{left:1.1,turn:0},souls:{left:2.3,turn:0}};
   resetSkills();
   clearFollowers();
   ranks=[];eventId=spiritJob='';awake=casting=readyTime=0;
@@ -1925,6 +1968,14 @@ export function update(dt) {
   if (!S || !monster) return;
   dt = Math.max(0, Math.min(0.5, Number(dt) || 0)); // 后台回来/掉帧兜底
 
+  if(S.eternal){
+    const e=S.eternal, prior=rank(e);
+    e.time+=dt;
+    if(rank(e)>prior){
+      if(S.hero.hpNow>0)computeDerived(S);
+      emit('discovery',{key:'realm',i:rank(e),name:realms[rank(e)]});
+    }
+  }
   if(casting>0){
     casting=Math.max(0,casting-dt);
     if(casting===0)releaseSpirit();
@@ -2027,6 +2078,8 @@ export function update(dt) {
         }
       }
       flank(dt);
+      if(phase!=='fight')break;
+      callLegion(dt);
       if(phase!=='fight')break;
       runBuild(dt);
       if(phase!=="fight")break;

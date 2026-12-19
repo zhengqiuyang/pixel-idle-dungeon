@@ -189,7 +189,7 @@ export function mountCrown(s,actions,afterStart){
       started=true;actions.markIntroSeen();afterStart();
     }
   };
-  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','王 城 复 苏'),
+  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','永 恒 征 途'),
     btn('进入王城',()=>begin('city'),'enter-city'),
     btn('',()=>begin('battle'),'quick-start'),node('p'));
   layer.append(menu);

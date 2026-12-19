@@ -5,6 +5,7 @@ import { trees, learn, spare } from './builds.js';
 import { COMPANIONS, companionUpgradeCost } from './skills.js';
 import { RELICS } from './relics.js';
 import { EVENTS } from './narrative.js';
+import { census,rank } from './eternity.js';
 import { mastery, spiritNames } from './techniques.js';
 
 const weights={
@@ -16,7 +17,7 @@ const branches={
 };
 export const strength=s=>Math.round(s.hero.atk*s.hero.aspd*(1+.5*s.hero.critChance));
 export function snapshot(s){
-  return {floor:s.frontier,level:s.hero.level,dps:strength(s),hp:s.hero.maxHp,
+  return {floor:s.frontier,archive:census(s.eternal).total,realm:rank(s.eternal),level:s.hero.level,dps:strength(s),hp:s.hero.maxHp,
     kills:s.stats.kills,boss:s.stats.bossKills,gold:s.stats.totalGold,
     collection:s.collection.length,...mastery(s)};
 }
@@ -113,17 +114,23 @@ function decide(s,actions,record){
 // Runs on the simulation clock in town and in battle, never on the title.
 // No DOM clicks, no synthetic kills. Purchases go through the same game actions.
 export function expedition(s,combat,actions,baseline,log){
-  let start=baseline,history=[],fallen=0,floor=s.floor,cool=0,elapsed=0,seconds=0,lastMove,milestone;
+  let start=baseline,history=[],fallen=0,floor=s.floor,cool=0,elapsed=0,seconds=0,lastMove,milestone,recent;
   function record(label,detail){
     history.unshift({label,detail,floor:s.floor});
     history.length=Math.min(12,history.length);
   }
   return {
     reset(){
-      start=snapshot(s);history=[];seconds=elapsed=cool=fallen=0;floor=s.floor;lastMove=milestone=null;
+      start=snapshot(s);history=[];seconds=elapsed=cool=fallen=0;floor=s.floor;lastMove=milestone=recent=null;
     },
-    report(){return {start,now:snapshot(s),history,seconds,lastMove,milestone}},
+    report(){return {start,now:snapshot(s),history,seconds,lastMove,milestone,recent}},
     event(type,p){
+      if(type==='discovery'){
+        if(p.key!=='wild'||p.i%4){
+          record(p.key==='realm'?'境界突破':p.key==='egg'?'灵卵孵化中':p.key==='done'?'追踪完成':'万物图鉴',p.name);
+          if(!recent||seconds-recent.at>2||['souls','realm','shiny'].includes(p.key))recent={...p,at:seconds};
+        }
+      }
       if(type==='down')fallen++;
       if(type==='kill'||type==='flankKill')fallen=0;
       if(type==='technique'){
@@ -151,6 +158,10 @@ export function expedition(s,combat,actions,baseline,log){
       elapsed+=dt;
       if(elapsed<1||suspended||g.casting||combat.view.phase==='heroDead'||s.hero.hpNow<=0)return;
       elapsed=0;
+      if(s.eternal.prestige&&s.floor>=s.eternal.prestige&&!s.stayFloor&&s.eternal.mode==='push'&&!s.eternal.goal){
+        const result=actions.prestige();
+        if(result){record('自动轮回','灵魂余烬 +'+result.embersGained);return}
+      }
       if(p.retreat&&fallen>=2&&!s.stayFloor&&s.floor>1){
         let target=s.floor-1;
         if(target%BALANCE.BOSS_EVERY===0)target--;

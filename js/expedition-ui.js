@@ -165,7 +165,7 @@ function report(pilot){
     signature=key;
     summary.textContent='本次出征 '+Math.floor(seconds/60)+' 分 '+Math.floor(seconds%60)+' 秒　·　含归来时结算的离线收益';
     grid.replaceChildren();
-    for(const [kind,name] of Object.entries({floor:'最远层数',level:'勇者等级',dps:'普攻预估秒伤',hp:'生命上限',collection:'装备藏品',known:'连招收录',used:'累计修习',bonus:'永久加成'})){
+    for(const [kind,name] of Object.entries({floor:'最远层数',level:'勇者等级',archive:'万物图鉴',dps:'普攻预估秒伤',hp:'生命上限',collection:'装备藏品',known:'连招收录',used:'累计修习',bonus:'连招与装备加成'})){
       const n=el('div'),suffix=kind==='bonus'?'%':'';
       n.append(el('small',null,name),el('span',null,num(start[kind])+suffix+' → '),el('b',null,num(now[kind])+suffix));
       grid.append(n);

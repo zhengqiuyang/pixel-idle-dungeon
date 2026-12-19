@@ -307,3 +307,11 @@ export function soundTechnique({id,level,raised,resonant,ascended}){
     for(let i=0;i<level+1;i++)sample('rewards','pluck',t+.16+i*.09,.43,[1,1.5,2,3][i]);
   }
 }
+
+export function soundLegion({z,tier}){
+  if(!available('battle')||ctx.currentTime<duckUntil)return;
+  const t=ctx.currentTime;
+  const spell=['shade','gem','inferno','glacier','critical','dawn','warcry','parry'][z];
+  sample('battle',spell,t,.54,.93-tier*.04,-.21);
+  sample('battle','drum',t+.025,.24+.08*tier,.91,.17);
+}

@@ -45,7 +45,7 @@
 
 import {
   SAVE_KEY, BALANCE, HERO_BASE, LEVEL_BONUS, UPGRADES, CRIT_CAP, ASPD_CAP,
-  xpNeeded, upgradeCost, estimateOffline, rollOfflineDrops,
+  xpNeeded, upgradeCost, rollOfflineDrops,
   AFFIXES, uniqueById,
 } from "./data.js";
 // narrative.js 零依赖（data.js 同样引用它），无环：M3 暗金载入时按 uniqueId
@@ -63,6 +63,8 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // 在各自里程碑读取，不属于英雄属性派生。
 // skills.js 的 bondMods(state) 为战斗层羁绊词条（吸血/减伤/爆伤/灼烧/护盾），
 // 离线修习只按起手技能的解锁状态结算。
+import { fresh, power } from './eternity.js';
+import { awayMarch } from './away.js';
 import { skillUnlocked } from './skills.js';
 import { relicMods, talentMods } from "./relics.js";
 
@@ -111,7 +113,7 @@ export function newGame() {
     prestigeCount: 0,
     bestFloor: 1,
     talents: {},
-    pilot:pilotSettings(), practice:{},
+    pilot:pilotSettings(), practice:{}, eternal:fresh(),
     skills: { crack: 0, shield: 0, warcry: 0 },
     party: {
       unlocked: { vera: false, irene: false, kai: false },
@@ -408,6 +410,9 @@ export function sanitizeState(raw) {
   s.chronicle = sanitizeChronicle(raw.chronicle);
   s.seenIntro = !!raw.seenIntro;
   s.stats = sanitizeStats(raw.stats);
+  // Legacy saves know the total kills, but never tracked the chapter or breed.
+  // Honour that history as glory without inventing encounters or loot.
+  s.eternal=fresh(raw.eternal||{kills:s.stats.kills,bosses:s.stats.bossKills,nextHunt:s.stats.kills+400});
   s.forge=cleanForge(raw.forge);
   s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
   s.spirit=toNum(raw.spirit,0,0,100);
@@ -563,7 +568,7 @@ export function computeDerived(state) {
   if(b.spin||b.echo)aspdPts+=10;
   if(b.bolt||b.blade)critPts+=8;
   if(b.raven>=2)critPts+=10;
-  const resonance = 1 + mastery(state).bonus * .01;
+  const resonance = (1 + mastery(state).bonus * .01) * (1 + power(state.eternal) * .01);
   h.atk = Math.max(1, Math.round(atk * job.force * resonance));
   h.maxHp = Math.max(1, Math.round(maxHp * resonance));
   h.def = Math.max(0, Math.round(def * 10) / 10);
@@ -657,18 +662,14 @@ export function grantOffline(state, elapsedSec) {
     state.stats = { kills: 0, bossKills: 0, totalGold: 0 }; // 防御非 newGame/sanitize 产出的 state
   }
 
-  // 粗略 DPS：atk × 攻速倍率 × 暴击期望（1 + 0.5×暴击率）
-  const dps = Math.max(1, Math.round(state.hero.atk * state.hero.aspd * (1 + 0.5 * state.hero.critChance)));
-  const est = estimateOffline(dps, state.floor, capped);
+  const lvBefore=state.hero.level;
+  const available=schools.filter(id=>skillUnlocked(state,id));
   const offMult =
     1 +
     Math.max(0, Number(relicMods(state).offlineMult) || 0) +
     Math.max(0, Number(talentMods(state).offlineMult) || 0);
-  const kills = Math.floor(est.kills * offMult);
-  const offlineGold = Math.round(est.gold * offMult);
-  const offlineXp = Math.round(est.xp * offMult);
-
-  const rawDrops = kills > 0 ? rollOfflineDrops(kills, state.floor, state.focusSet) : [];
+  const {gold:offlineGold,xp:offlineXp,kills,high,summary}=awayMarch(state,capped,offMult,applyXp,computeDerived);
+  const rawDrops = kills > 0 ? rollOfflineDrops(kills,high,state.focusSet) : [];
   const tier =
     state.lootFilter && typeof state.lootFilter === "object"
       ? Number(state.lootFilter.autoSellBelow)
@@ -692,9 +693,7 @@ export function grantOffline(state, elapsedSec) {
   }
 
   const totalGoldGain = offlineGold + autoSoldGold;
-  const lvBefore = state.hero.level;
   if(state.pilot?.enabled){
-    const available=schools.filter(id=>skillUnlocked(state,id));
     // Practice is awarded separately from simulated kills. No fictitious
     // boss, encounter, or item credit, even during a long absence.
     if(available.length){
@@ -711,13 +710,13 @@ export function grantOffline(state, elapsedSec) {
   const now=mastery(state);
   state.gold = (Number(state.gold) || 0) + totalGoldGain;
   state.stats.totalGold += totalGoldGain; // v2 契约字段：离线金币计入累计
-  if (offlineXp > 0) applyXp(state, offlineXp);
   state.stats.kills += kills;             // v2 契约字段：离线击杀计入累计
   computeDerived(state);
   state.hero.hpNow = state.hero.maxHp;
+  summary.atk=state.hero.atk;
 
   return {
-    minutes: Math.max(1, Math.round(capped / 60)),
+    summary,minutes: Math.max(1, Math.round(capped / 60)),
     gold: totalGoldGain,
     xp: offlineXp,
     kills,

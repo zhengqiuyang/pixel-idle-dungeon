@@ -1,4 +1,6 @@
 // Pivots measured on a 420-unit proof. Combat and town share the same frame clock.
+import { mantle } from './legion-art.js';
+import { rank } from './eternity.js';
 const images={};
 const roster=['knight','reaver','oracle','shade'];
 for(const key of [...roster,'citizens','wounds','finisher']){
@@ -96,6 +98,7 @@ export function motion(c,x,y,t,o,parry,regalia,tier,downTime){
   if(id==='oracle'&&!o.down)lift+=8+Math.sin(t*3)*3;
   c.save();c.globalAlpha=o.alpha??1;
   c.fillStyle='#030310a8';c.beginPath();c.ellipse(x,300,42,5,0,0,Math.PI*2);c.fill();
+  if(!o.down&&o.eternal&&!o.eternal.small&&rank(o.eternal)>=3)mantle(c,o.eternal,id,x,y-lift,t,rank(o.eternal));
   if(!o.down)regalia(c,id,o.eq,tier,x,y-lift,t);
   const level=Math.max(0,...Object.values(o.eq).map(it=>it?.plus||0));
   if(level&&!o.down){

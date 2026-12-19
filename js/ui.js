@@ -52,6 +52,7 @@ import {
   BOSS_ROSTER,
   AFFIXES,
 } from './data.js';
+import { mountEternal,homecoming } from './eternal-ui.js';
 import { mountPilot } from './expedition-ui.js';
 import { mountSkills, skillArt } from './skillbar.js';
 import { initAudio, setMuted, isMuted, volume, setVolume, sfx } from './audio.js';
@@ -419,6 +420,7 @@ function buildShell() {
   frameEl.after(dock);
   R.skills = mountSkills(dock, C, {openModal,closeModal,addLog});
   R.pilot = mountPilot(stage,dock,C,openModal);
+  R.eternal=mountEternal(stage,C,openModal);
 
   const panel = need(mainArea, 'panel', 'aside', 'panel px-frame');
   panel.innerHTML = '';
@@ -1189,6 +1191,7 @@ function updateHud() {
 
   R.skills.update(H.skills);
   R.pilot.update(H.next);
+  R.eternal();
 
   // —— 右上角角标（待选遗物 xN / 深渊奇遇 xN） ——
   const pendingRelics = Array.isArray(s.pendingRelics) ? s.pendingRelics.length : 0;
@@ -2291,6 +2294,7 @@ export function showOfflineModal(gains) {
   const items = Array.isArray(g.items) ? g.items.filter(Boolean) : [];
 
   const wrap = el('div', 'offline');
+  if(g.summary)wrap.append(homecoming(g.summary));
   wrap.appendChild(el('p', 'offline-lead', `英雄离线修炼了 ${away}，战果如下：`));
 
   const grid = el('div', 'offline-grid');
@@ -2349,5 +2353,5 @@ export function showOfflineModal(gains) {
   row.appendChild(ok);
   wrap.appendChild(row);
 
-  openModal('离线收益', wrap);
+  openModal('远征军团凯旋', wrap);
 }

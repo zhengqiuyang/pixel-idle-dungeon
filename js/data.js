@@ -139,16 +139,21 @@ export const ALL_SPRITE_IDS = [...MOB_ROSTER, ...BOSS_ROSTER].map((m) => m.sprit
  * hp×2、gold×3（xp/掉落不变），isElite=true、tags=["精英"]、name 加前缀；
  * 所有产物恒带 isElite/tags 字段（Boss 恒 false/[]），下游按 tags 展示特性。
  */
+// Keep the first seven chapters intact. In later cycles the exponential
+// curves ease into a power law for both monsters and item rolls.
+export function depth(f){
+  return f<=35?f-1:Math.min(98,34+11*Math.log1p((f-35)/11));
+}
 export function monsterFor(floor, index) {
   const f = Math.max(1, Math.floor(Number(floor) || 1));
   const per = BALANCE.MONSTERS_PER_FLOOR;
   const i = ((Math.floor(Number(index) || 0) % per) + per) % per;
   const base = {
-    hp:   Math.round(30 * Math.pow(1.35, f - 1)),
-    atk:  Math.round(6 * Math.pow(1.28, f - 1)),
+    hp:   Math.round(30 * Math.pow(1.35, depth(f))),
+    atk:  Math.round(6 * Math.pow(1.28, depth(f))),
     def:  f * 0.5,
-    gold: Math.round(8 * Math.pow(1.30, f - 1)),
-    xp:   Math.round(6 * Math.pow(1.30, f - 1)),
+    gold: Math.round(8 * Math.pow(1.30, depth(f))),
+    xp:   Math.round(6 * Math.pow(1.30, depth(f))),
   };
   if (f % BALANCE.BOSS_EVERY === 0 && i === 0) {
     const boss = BOSS_ROSTER[(Math.floor(f / BALANCE.BOSS_EVERY) - 1) % BOSS_ROSTER.length];
@@ -422,7 +427,7 @@ export function rollItem(floor, isBoss, focus=null) {
   const stats = buildStats(slot, RARITY_STAT_MULT[rarity], f, variance);
   const value = Math.max(
     1,
-    Math.round(RARITY_VALUE[rarity] * Math.pow(ITEM_VALUE_FLOOR_GROWTH, f - 1) * variance)
+    Math.round(RARITY_VALUE[rarity] * Math.pow(ITEM_VALUE_FLOOR_GROWTH, depth(f)) * variance)
   );
   return {
     uid: makeUid(),
@@ -437,7 +442,7 @@ export function rollItem(floor, isBoss, focus=null) {
 
 /** 品质属性构造：部位基准 × 倍率 × 层数缩放 × 浮动（crit/aspd 保留 1 位小数） */
 function buildStats(slot, mult, f, variance) {
-  const scale = Math.pow(ITEM_FLOOR_GROWTH, f - 1);
+  const scale = Math.pow(ITEM_FLOOR_GROWTH, depth(f));
   const stats = {};
   if (slot === "weapon") {
     stats.atk = Math.max(1, Math.round(SLOT_BASE.weapon.atk * mult * scale * variance));
@@ -446,7 +451,7 @@ function buildStats(slot, mult, f, variance) {
   } else if (slot === "armor") {
     stats.def = Math.max(1, Math.round(SLOT_BASE.armor.def * mult * scale * variance));
   } else {
-    const tScale = Math.pow(ITEM_TRINKET_FLOOR_GROWTH, f - 1);
+    const tScale = Math.pow(ITEM_TRINKET_FLOOR_GROWTH, depth(f));
     stats.crit = Math.max(0.5, Math.round(SLOT_BASE.trinket.crit * mult * tScale * variance * 10) / 10);
     stats.aspd = Math.max(0.5, Math.round(SLOT_BASE.trinket.aspd * mult * tScale * variance * 10) / 10);
   }
@@ -459,7 +464,7 @@ export function rollUniqueItem(f,trophy=false) {
   return uniqueItem(f,u);
 }
 export function uniqueItem(f,u){
-  const scale = Math.pow(u.slot === "trinket" ? ITEM_TRINKET_FLOOR_GROWTH : ITEM_FLOOR_GROWTH, f - 1);
+  const scale = Math.pow(u.slot === "trinket" ? ITEM_TRINKET_FLOOR_GROWTH : ITEM_FLOOR_GROWTH, depth(f));
   const stats = {};
   for (const [k, v] of Object.entries(u.baseStats)) {
     const n = (Number(v) || 0) * scale;
@@ -469,7 +474,7 @@ export function uniqueItem(f,u){
   }
   const value = Math.max(
     1,
-    Math.round(RARITY_VALUE[3] * BALANCE.UNIQUE_VALUE_MULT * Math.pow(ITEM_VALUE_FLOOR_GROWTH, f - 1))
+    Math.round(RARITY_VALUE[3] * BALANCE.UNIQUE_VALUE_MULT * Math.pow(ITEM_VALUE_FLOOR_GROWTH, depth(f)))
   );
   return {
     uid: makeUid(),
