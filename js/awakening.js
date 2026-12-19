@@ -2,12 +2,11 @@ import {actor,royal} from './eclipse.js';
 import {forms,encounters} from './chapters.js';
 import {stamp,impact,sparks,hues} from './vfx.js';
 
-const cuts=new Image();
-cuts.src=new URL('../assets/eclipse/awaken.webp',import.meta.url);
+import {source} from './resources.js';
+const cuts=source('eclipse/awaken');
 const {sin,cos,PI}=Math,unit=x=>Math.max(0,Math.min(1,x));
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const spirits=new Image();
-spirits.src=new URL('../assets/eclipse/ascended.webp',import.meta.url);
+const spirits=source('eclipse/ascended');
 // Coordinates at half resolution, including a separate pivot for each pose.
 const poses={
   knight:[[0,0,192,140,84,134],[194,0,377,140,291,134],[381,0,627,140,488,134]],

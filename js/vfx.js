@@ -1,6 +1,7 @@
 // Luminous VFX in 640 × 360 world coordinates. Black in the painted sheets
 // encodes transparency. Reconstruct alpha once, then draw with normal coverage
 // so detail survives over snow and several hits cannot add up to solid white.
+import {source} from './resources.js';
 const sheets=[];
 export const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 export const unit=v=>Math.max(0,Math.min(1,v));
@@ -11,8 +12,7 @@ export const hues=['#ffbd4b','#ff481b','#52dafa','#c854ff'];
 const {sin,cos,PI}=Math;
 if(typeof Image!=='undefined'){
   for(const [i,name] of ['invocations','embers','spirits'].entries()){
-    const img=new Image();
-    img.onload=()=>{
+    source('eclipse/'+name,img=>{
       const page=document.createElement('canvas');
       page.width=img.naturalWidth;page.height=img.naturalHeight;
       const c=page.getContext('2d');
@@ -27,8 +27,7 @@ if(typeof Image!=='undefined'){
         d[p]*=k;d[p+1]*=k;d[p+2]*=k;
       }
       c.putImageData(pixels,0,0);sheets[i]=page;
-    };
-    img.src=new URL('../assets/eclipse/'+name+'.webp',import.meta.url);
+    });
   }
 }
 

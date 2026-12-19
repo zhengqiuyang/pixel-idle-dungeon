@@ -1,11 +1,11 @@
 // Pivots measured on a 420-unit proof. Combat and town share the same frame clock.
 import { mantle } from './legion-art.js';
 import { rank } from './eternity.js';
+import {source} from './resources.js';
 const images={};
 const roster=['knight','reaver','oracle','shade'];
 for(const key of [...roster,'citizens','wounds','finisher']){
-  const img=images[key]=new Image();
-  img.src=new URL('../assets/eclipse/'+(roster.includes(key)?'move-':'')+key+'.webp',import.meta.url);
+  images[key]=source('eclipse/'+(roster.includes(key)?'move-':'')+key);
 }
 const base={
   knight:[97,97,97,97,198,198,195,198,304,304,305,305,410,410,410,410],

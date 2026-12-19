@@ -4,9 +4,9 @@ body[data-scene="city"],body[data-scene="title"]{overflow:hidden}
 .crown{position:fixed;inset:0;z-index:35;display:grid;place-items:center;background:#090911;color:#f9e4c7;font-family:var(--title);isolation:isolate}
 .crown button,.myth-reveal{cursor:pointer}
 .crown button:focus-visible,.workshop button:focus-visible{outline:2px solid #fff4c1;outline-offset:3px}
-.kingdom{position:relative;width:min(100vw,177.78dvh);aspect-ratio:16/9;background:center/100% 100% no-repeat url(../assets/eclipse/city.webp);box-shadow:0 0 90px #362347}
+.kingdom{position:relative;width:min(100vw,177.78dvh);aspect-ratio:16/9;background:center/100% 100% no-repeat var(--city-art,url(../assets/eclipse/city.webp));box-shadow:0 0 90px #362347}
 .kingdom canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
-[data-scene="title"] .kingdom{background-image:url(../assets/eclipse/title.webp);box-shadow:none}
+[data-scene="title"] .kingdom{background-image:var(--title-art,url(../assets/eclipse/title.webp));box-shadow:none}
 [data-scene="title"] .kingdom:after,.crown:after{content:"";position:absolute;inset:0;pointer-events:none}
 .crown:after{background:linear-gradient(180deg,#040311af,transparent 16%,transparent 78%,#080410dc);z-index:0}
 [data-scene="title"] .kingdom:after{background:linear-gradient(90deg,transparent 36%,#0a070c4a 60%,#090811a0 94%),linear-gradient(0deg,#09091075,transparent 28%)}

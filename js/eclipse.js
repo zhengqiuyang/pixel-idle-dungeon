@@ -3,16 +3,12 @@ import {motion} from './motion.js';
 import {cueAge} from './cinema.js';
 import {jobActor,regalia} from './regalia.js';
 import {equipmentForm} from './jobs.js';
-const sheets = {};
-function sheet(name) {
-  if (!sheets[name]) {
-    const img = new Image();
-    img.src = new URL('../assets/eclipse/' + name + '.webp', import.meta.url);
-    sheets[name] = img;
-  }
-  return sheets[name].naturalWidth ? sheets[name] : null;
+import {source} from './resources.js';
+const sheets={};
+function sheet(name){
+  const img=sheets[name]??=source('eclipse/'+name);
+  return img.naturalWidth?img:null;
 }
-for (const id of ['monarchs','realms','worlds','cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
 const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
 const { sin, cos, PI } = Math;
 

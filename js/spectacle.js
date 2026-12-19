@@ -7,11 +7,8 @@ import {sfx} from './audio.js';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const tau=2*Math.PI, clamp=x=>Math.min(1,Math.max(0,x));
 const clock=()=>performance.now()/1000;
-function sheet(name){
-  const img=new Image();
-  img.src=new URL('../assets/eclipse/'+name+'.webp',import.meta.url);
-  return img;
-}
+import {source} from './resources.js';
+const sheet=name=>source('eclipse/'+name);
 const atlas=sheet('treasure'),knight=sheet('knight'),beasts=sheet('beasts');
 function emblem(c,id,x,y,size){
   if(!atlas.naturalWidth)return;

@@ -19,28 +19,17 @@ const spriteCache = new Map();
 const flashCanvas = document.createElement("canvas");
 const flashCtx = flashCanvas.getContext("2d");
 
-function loadImage(src) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
+import {source} from './resources.js';
 
+// Only an explicit classic session needs the original PNGs.
 export function initAssets() {
-  loadImage("assets/bg/dungeon_base.png").then((img) => {
-    if (img && img.naturalWidth > 0) {
-      bgAsset = { img, w: img.naturalWidth, h: img.naturalHeight };
-    }
-  });
-  for (const id of SPRITE_IDS) {
-    loadImage(`assets/sprites/${id}.png`).then((img) => {
-      if (img && img.naturalWidth > 0) {
-        spriteCache.set(id, { img, w: img.naturalWidth, h: img.naturalHeight });
-      }
-    });
-  }
+  const keys=['bg/dungeon_base.png',...SPRITE_IDS.map(id=>'sprites/'+id+'.png')];
+  keys.forEach((key,i)=>source(key,img=>{
+    const asset={img,w:img.naturalWidth,h:img.naturalHeight};
+    if(i===0)bgAsset=asset;
+    else spriteCache.set(SPRITE_IDS[i-1],asset);
+  }));
+  return keys;
 }
 
 export function getBg() {

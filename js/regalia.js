@@ -2,10 +2,10 @@ import {jobs,equipmentForm,forms} from './jobs.js';
 import {streak,stamp} from './vfx.js';
 import {cueAge} from './cinema.js';
 const {sin,cos,PI}=Math;
+import {source} from './resources.js';
 const images={};
 for(const id of Object.keys(jobs)){
-  const img=images[id]=new Image();
-  img.src=new URL('../assets/eclipse/'+id+'.webp',import.meta.url);
+  images[id]=source('eclipse/'+id);
 }
 // Bounds and foot anchors measured independently for each drawn pose.
 const frames={
@@ -121,7 +121,7 @@ export function regalia(c,id,eq,tier,x,y,t){
 export function paintPortrait(canvas,id,tier){
   const img=images[id];
   canvas.dataset.tier=tier;
-  if(!img.complete){
+  if(!img.naturalWidth){
     img.addEventListener('load',()=>paintPortrait(canvas,id,Number(canvas.dataset.tier)),{once:true});return;
   }
   const c=canvas.getContext('2d');

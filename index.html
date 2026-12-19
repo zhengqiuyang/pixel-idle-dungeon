@@ -1,14 +1,182 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-loading>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="assets/eclipse/crest.svg">
-  <link rel="preload" as="image" href="assets/eclipse/glyphs.webp">
+  <link rel="modulepreload" href="js/main.js">
   <title>余烬深渊 · 万界远征</title>
   <link rel="preload" as="image" href="assets/eclipse/title.webp">
   <link rel="preload" as="image" href="assets/eclipse/city.webp">
-  <link rel="prefetch" as="image" href="assets/eclipse/smith.webp">
+  <style>
+    /* Paint the eclipse, sword and meter from the document itself on a cold connection. */
+    html[data-loading],html[data-loading] body{margin:0;overflow:hidden;background:#090912}
+    html[data-loading] body>:not(#arrival,script,noscript){visibility:hidden!important}
+    #arrival{position:fixed;inset:0;z-index:99999;isolation:isolate;display:grid;align-items:center;
+      background:radial-gradient(ellipse at 34% 32%,#ffcc66 0%,#c63f16 9%,#501323 30%,#100d1b 64%);overflow:hidden;
+      color:#ffebc1;text-align:center;font-family:Georgia,'STZhongsong','Songti SC',SimSun,serif;transition:opacity .39s}
+    #arrival.depart{opacity:0;pointer-events:none}
+    #arrival::before,#arrival::after{content:"";position:absolute;inset:0;z-index:-1}
+    #arrival::before{background:var(--title-art,url(assets/eclipse/title.webp)) center center/cover no-repeat;
+      animation:arrival-drift 20s ease-in-out infinite alternate}
+    #arrival::after{background:linear-gradient(90deg,transparent 24%,#09051233 45%,#080610b8 62%,#070810d4 100%),
+      linear-gradient(transparent 54%,#06050fcc),radial-gradient(ellipse,#1e060100 54%,#050413a6)}
+    #arrival *{box-sizing:border-box}
+    .arrival-panel{position:relative;justify-self:center;margin-left:45vw;width:min(38vw,520px);
+      display:grid;justify-items:center;align-content:center;text-shadow:0 2px 7px #080410}
+    .arrival-emblem{width:min(34vh,22vw,318px);display:block;overflow:visible;color:#ffc773;filter:drop-shadow(0 0 12px #f265234a)}
+    .arrival-spokes{transform-origin:150px 150px;animation:arrival-spin 42s linear infinite}
+    .arrival-backspin{transform-origin:150px 150px;animation:arrival-spin 25s linear infinite reverse}
+    .arrival-flame{animation:arrival-glow 2.7s ease-in-out infinite}
+    .arrival-name{margin:1.7vh 0 0;padding-left:.11em;letter-spacing:.11em;color:#ffe2a4;
+      font:900 min(8.8vh,7.5vw,94px)/1.28 STKaiti,KaiTi,SimSun,serif;
+      background:linear-gradient(#fffdf0 13%,#ffdfa0 52%,#bd642a 94%);background-clip:text;-webkit-text-fill-color:transparent;
+      filter:drop-shadow(0 4px 2px #270606);text-shadow:none}
+    .arrival-english{white-space:nowrap;font:bold clamp(10px,1.45vh,16px) Georgia,serif;color:#eeb872;
+      letter-spacing:.51em;padding-left:.51em;display:flex;align-items:center;gap:1em;margin-top:.8vh}
+    .arrival-english::before,.arrival-english::after{content:"";width:4.6em;height:1px;background:linear-gradient(90deg,transparent,#c28043)}
+    .arrival-english::after{transform:scaleX(-1)}
+    .arrival-readout{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+      margin:6.6vh 0 1.7vh;font:500 clamp(13px,1.8vh,18px)/1.5 'Microsoft YaHei',system-ui,sans-serif;letter-spacing:.08em;text-align:left}
+    #arrival-value{font:normal clamp(20px,3.1vh,31px)/1 Georgia,serif;color:#ffdb90;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+    #arrival-meter{width:100%;height:10px;position:relative;padding:2px;
+      background:#140a11;border:1px solid #ae7540;box-shadow:0 0 16px #fa662126,inset 0 0 2px #31100a}
+    #arrival-meter::before,#arrival-meter::after{content:"";position:absolute;top:50%;width:9px;height:9px;
+      background:#e59649;border:2px solid #35170f;outline:1px solid #ffc779;transform:translateY(-50%) rotate(45deg)}
+    #arrival-meter::before{left:-8px}
+    #arrival-meter::after{right:-8px}
+    #arrival-meter i{display:block;position:relative;height:100%;width:var(--progress,0%);
+      background:linear-gradient(90deg,#8c2316,#f65a19 51%,#ffb044 91%,#fff5bf);box-shadow:0 0 11px #ff6818;transition:width .16s ease-out}
+    #arrival-meter i::after{content:"";background:#fffdd3;box-shadow:0 0 7px 2px #fff7a2,0 0 15px 4px #ff7422;
+      width:7px;height:7px;position:absolute;right:0;top:50%;transform:translate(50%,-50%) rotate(45deg)}
+    .arrival-meta{display:flex;width:100%;justify-content:space-between;margin-top:1.8vh;color:#d2b393;font:13px/1.45 Georgia,'Microsoft YaHei',sans-serif;letter-spacing:.12em}
+    #arrival button{color:#ffedc1;font:600 16px/1.1 'Microsoft YaHei',sans-serif;cursor:pointer;min-height:44px;margin-top:16px;padding:10px 32px;
+      background:linear-gradient(#9d4220,#431520);border:1px solid #f3bf69;box-shadow:inset 0 0 0 3px #240b12}
+    #arrival button:hover,#arrival button:focus-visible{outline:2px solid #fff0bf;outline-offset:3px}
+    .arrival-sparks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+    .arrival-sparks i{position:absolute;bottom:-2vh;width:3px;height:6px;background:#ffdb88;box-shadow:0 0 8px 2px #ff5319;
+      animation:arrival-rise var(--speed) linear infinite;animation-delay:var(--delay);opacity:0}
+    @keyframes arrival-drift{to{transform:scale(1.055)}}
+    @keyframes arrival-spin{to{transform:rotate(360deg)}}
+    @keyframes arrival-glow{0%,100%{opacity:.6}50%{opacity:1;filter:drop-shadow(0 0 7px #ff7a22)}}
+    @keyframes arrival-rise{0%{transform:translate(0,0) rotate(12deg)}18%,53%{opacity:.86}100%{transform:translate(8vw,-90vh) rotate(190deg);opacity:0}}
+    @media(max-aspect-ratio:1/1){
+      #arrival::before{background-size:auto 72%;background-position:22% top}
+      #arrival::after{background:linear-gradient(transparent 14%,#0c06135c 32%,#0a0714ed 60%,#080710 74%)}
+      .arrival-panel{margin:31vh 0 0;width:min(78vw,450px)}
+      .arrival-english{font-size:clamp(10px,2.95vw,14px);letter-spacing:.34em}
+      .arrival-english::before,.arrival-english::after{width:3.2em}
+      .arrival-sparks i{width:2px;height:4px}
+      .arrival-sparks i:nth-child(even){display:none}
+      .arrival-emblem{width:min(23vh,48vw)}
+      .arrival-name{font-size:min(12vw,7vh)}
+      .arrival-readout{margin-top:4vh;letter-spacing:.03em;font-size:13px}
+    }
+    @media(max-height:530px) and (orientation:landscape){
+      .arrival-panel{margin-left:43vw;width:41vw}
+      .arrival-emblem{width:28vh}
+      .arrival-meta{font-size:10px}
+      .arrival-readout{margin-top:4vh;font-size:12px}
+      .arrival-english{letter-spacing:.25em}
+      .arrival-english::before,.arrival-english::after{width:2em}
+      #arrival button{min-height:36px;margin-top:9px}
+    }
+    @media(max-height:620px) and (orientation:portrait){
+      .arrival-emblem{width:19vh}
+      .arrival-panel{margin-top:26vh}
+      .arrival-readout{margin-top:3vh}
+      #arrival button{margin-top:8px;min-height:36px}
+    }
+    @media(prefers-reduced-motion:reduce){
+      #arrival,#arrival::before,#arrival *{animation:none!important;transition:none!important}
+      .arrival-sparks{display:none}
+    }
+  </style>
+  <noscript><style>#arrival {display:none} html[data-loading] body>noscript {visibility:visible}</style></noscript>
+</head>
+<body>
+  <section id="arrival" aria-label="余烬深渊 · 远征准备">
+    <div class="arrival-sparks" aria-hidden="true"></div>
+    <div class="arrival-panel">
+      <svg class="arrival-emblem" aria-hidden="true" viewBox="0 0 300 300" fill="none" stroke="currentColor">
+        <defs>
+          <linearGradient id="arrival-metal" x2=".2" y2="1">
+            <stop stop-color="#fffbe7"/><stop offset=".25" stop-color="#ffdc81"/><stop offset=".53" stop-color="#9d4019"/>
+            <stop offset=".77" stop-color="#fff2a0"/><stop offset="1" stop-color="#874318"/>
+          </linearGradient>
+          <radialGradient id="arrival-sun">
+            <stop stop-color="#fee489"/><stop offset=".18" stop-color="#ff7014"/><stop offset=".6" stop-color="#ce2d04" stop-opacity=".57"/>
+            <stop offset="1" stop-color="#641321" stop-opacity="0"/>
+          </radialGradient>
+          <path id="arrival-star" fill="#fff3ae" stroke="none" d="M0-15 2-2 11 0 2 2 0 15-2 2-11 0-2-2Z"/>
+          <g id="arrival-wing" stroke-width=".8" fill="url(#arrival-metal)">
+            <path d="M141 135 108 131 81 111 34 89 57 116 107 142 136 146Z"/>
+            <path d="M132 148 100 143 46 119 68 141 116 155 80 151 61 143 83 164 123 163 89 174 78 171 96 185 125 171 111 191 135 172Z"/>
+            <path d="M42 96 107 133 138 138M65 135 122 152M79 158 125 159" stroke="#fff1bc" fill="none"/>
+            <path d="M138 139 107 140 83 128 72 110 81 116 83 105 96 127 128 135Z" fill="#813813"/>
+          </g>
+          <g id="arrival-north">
+            <path d="M150 0 157 23 150 38 143 23Z" fill="#3c180c"/>
+            <path d="M150 9 153 23 150 28 147 23Z" fill="#fff9c3"/>
+            <path d="M136 11 150 46 164 11M116 25 150 53 184 25" opacity=".7"/>
+          </g>
+        </defs>
+        <circle cx="150" cy="150" r="145" fill="url(#arrival-sun)" stroke="none" opacity=".64"/>
+        <g class="arrival-spokes">
+          <circle cx="150" cy="150" r="134" stroke-dasharray="1 4.85" stroke-width="6" opacity=".6"/>
+          <circle cx="150" cy="150" r="125" stroke-dasharray="48 17.45"/>
+          <path d="M150 24 259 213 41 213ZM150 276 41 87 259 87Z" opacity=".49"/>
+          <use href="#arrival-star" x="150" y="24"/><use href="#arrival-star" x="150" y="276"/>
+          <use href="#arrival-star" x="24" y="150"/><use href="#arrival-star" x="276" y="150"/>
+        </g>
+        <circle cx="150" cy="150" r="141" stroke-width=".75" opacity=".62"/>
+        <circle cx="150" cy="150" r="114" stroke="url(#arrival-metal)" stroke-width="2"/>
+        <g class="arrival-backspin">
+          <circle cx="150" cy="150" r="103" stroke-width="9" stroke-dasharray="1.5 16.48"/>
+          <circle cx="150" cy="150" r="98" stroke-width="2" stroke-dasharray="62 14.97"/>
+          <path d="M52 150 150 52 248 150 150 248ZM81 81H219V219H81Z" opacity=".58"/>
+        </g>
+        <use href="#arrival-north"/><use href="#arrival-north" transform="rotate(90 150 150)"/>
+        <use href="#arrival-north" transform="rotate(180 150 150)"/><use href="#arrival-north" transform="rotate(270 150 150)"/>
+        <circle cx="150" cy="150" r="79" stroke="url(#arrival-metal)" fill="#1b0b16"/>
+        <circle class="arrival-flame" cx="150" cy="150" r="100" fill="url(#arrival-sun)" stroke="none"/>
+        <use href="#arrival-wing"/><use href="#arrival-wing" transform="translate(300 0) scale(-1 1)"/>
+        <path fill="url(#arrival-metal)" d="M150 33 162 62 154 75 156 114 184 106 194 92 191 119 162 134 164 176 150 256 136 176 138 134 109 119 106 92 116 106 144 114 146 75 138 62Z"/>
+        <path fill="#75250e" d="M150 40 156 61 150 70 144 61ZM150 75V119M150 146 161 136 158 177 150 247Z"/>
+        <path fill="#fffbd2" d="M150 146 139 136 143 177 150 247Z"/>
+        <path fill="#3d0f10" d="M150 94 165 125 150 154 135 125Z"/>
+        <path fill="#ff510c" class="arrival-flame" d="M150 103 158 125 150 142 142 125Z"/>
+        <use href="#arrival-star" x="150" y="125"/>
+        <path stroke="#ffe4a2" d="M20 125H280" opacity=".3"/>
+      </svg>
+      <div class="arrival-name">余烬深渊</div>
+      <div class="arrival-english">EMBER ABYSS</div>
+      <div class="arrival-readout"><span role="status">正在唤醒王城</span><span id="arrival-value">0%</span></div>
+      <div id="arrival-meter" role="progressbar" aria-label="首屏资源加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <div class="arrival-meta"><span>万 界 远 征</span><span class="arrival-count"></span></div>
+      <button type="button" hidden>重新加载</button>
+    </div>
+  </section>
+  <script>
+    // Give the player feedback while the module graph itself is still loading.
+    const earlyMeter=document.getElementById('arrival-meter');
+    let stylesReady=0;
+    function onStyleReady({target,type}){
+      if(target.rel!=='stylesheet')return;
+      if(type==='error'){target.dataset.failed='';return}
+      const value=Math.min(10,++stylesReady);
+      earlyMeter.setAttribute('aria-valuenow',value);
+      earlyMeter.style.setProperty('--progress',value+'%');
+      document.getElementById('arrival-value').textContent=value+'%';
+    }
+    document.addEventListener('load',onStyleReady,true);
+    document.addEventListener('error',onStyleReady,true);
+    for(let i=0;i<48;i++){
+      const ember=document.createElement('i');
+      ember.style.cssText='left:'+(i*37%92)+'%;--speed:'+(5+i%9)+'s;--delay:-'+(i*1.79%12)+'s';
+      document.querySelector('.arrival-sparks').append(ember);
+    }
+  </script>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/guard.css">
   <link rel="stylesheet" href="css/eclipse.css">
@@ -19,8 +187,6 @@
   <link rel="stylesheet" href="css/eternal.css">
   <link rel="stylesheet" href="css/night.css">
   <link rel="stylesheet" href="css/atlas.css">
-</head>
-<body>
   <div id="app">
     <!-- 顶栏：金币 / 灵魂余烬 / 层数与层名 / 英雄等级·经验·血量（数值由 js/ui.js 填充） -->
     <header class="topbar px-frame" id="topbar">
@@ -62,6 +228,21 @@
   <noscript>
     <p style="color:#f5b92c;padding:12px">本游戏需要启用 JavaScript 才能运行。</p>
   </noscript>
-  <script type="module" src="js/main.js"></script>
+  <script type="module">
+    document.removeEventListener('load',onStyleReady,true);
+    document.removeEventListener('error',onStyleReady,true);
+    try{
+      const missing=Array.from(document.querySelectorAll('link[rel=stylesheet]')).find(link=>!link.sheet||link.hasAttribute('data-failed'));
+      if(missing)throw new Error('未能加载 '+missing.href);
+      await import('./js/main.js');
+    }catch(error){
+      console.error(error);
+      const cover=document.getElementById('arrival');
+      cover.querySelector('[role=status]').textContent='启动失败，请重新加载';
+      const retry=cover.querySelector('button');
+      retry.hidden=false;
+      retry.onclick=()=>location.reload();
+    }
+  </script>
 </body>
 </html>

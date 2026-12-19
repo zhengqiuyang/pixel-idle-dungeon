@@ -6,10 +6,10 @@ import {pool,sparks,streak,wave,still} from './vfx.js';
 import {allySprite,resonance} from './realm-art.js';
 import {spells} from './scrolls.js';
 
+import {source} from './resources.js';
 const tiles={};
 if(typeof Image!=='undefined')for(const key of ['legacy','roster']){
-  const img=tiles[key]=new Image();
-  img.src=new URL('../assets/eternal/'+key+'.webp',import.meta.url);
+  tiles[key]=source('eternal/'+key);
 }
 export function tile(c,key,id,x,y,size,angle=0){
   const img=tiles[key];

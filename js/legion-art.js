@@ -2,6 +2,7 @@ import { rank, squad, stage, jobs, habitats, tones, petRank } from './eternity.j
 import { cueAge } from './cinema.js';
 import { pool, sparks, stamp, wave, bell, unit, still, streak, hues } from './vfx.js';
 
+import {source} from './resources.js';
 const pages={};
 const {sin,cos}=Math;
 // Cell bounds reflect the painted baselines. Remove only the exterior black
@@ -14,8 +15,7 @@ const cuts={
   regalia:[[0,316,630,938,1254],[0,291,615,900,1254]]
 };
 function load(key){
-  const image=new Image();
-  image.onload=()=>{
+  source('eternal/'+key,image=>{
     const canvas=document.createElement('canvas'),w=image.width,h=image.height;
     canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');
@@ -58,8 +58,7 @@ function load(key){
       tiles.push(tile);
     }
     pages[key]=tiles;
-  };
-  image.src=new URL('../assets/eternal/'+key+'.webp',import.meta.url);
+  });
 }
 if(typeof Image!=='undefined')Object.keys(cuts).forEach(load);
 export function paint(c,key,i,x,y,w,h,alpha=1,angle=0,hue=0){

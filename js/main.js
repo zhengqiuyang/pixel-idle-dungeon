@@ -122,7 +122,6 @@ fxCtx.imageSmoothingEnabled = false;
 const fxFrame = createFrame(W, H);
 const fxImgData = fxCtx.createImageData(W, H);
 
-initAssets();
 
 // ---------------------------------------------------------------------------
 // 场景常量：瓷砖 16px；背景带宽 = 320 + 16（多出一列供视差窗口滑动）。
@@ -1526,6 +1525,8 @@ const hooks = { onEvent: handleEvent };
 // ---------------------------------------------------------------------------
 // 界面 / 音频 / 战斗 初始化
 // ---------------------------------------------------------------------------
+import {prepare,reveal} from './loading.js';
+await prepare(state,debugScene,classic?initAssets():[]);
 setMuted(!!state.muted);
 initUI({ state, actions, pilot });
 if(!debugScene)crown=mountCrown(state,actions,()=>{
@@ -2020,4 +2021,7 @@ function tick(now) {
   if(debugScene||crown.scene==='battle')render();
   requestAnimationFrame(tick);
 }
+// Paint behind the veil without stepping combat or consuming the first attack.
+render();
+reveal();
 requestAnimationFrame(tick);

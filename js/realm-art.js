@@ -1,11 +1,11 @@
-import {file,rect} from '../assets/atlas/frames.js';
+import {source} from './resources.js';
+import {rect} from '../assets/atlas/frames.js';
 import {pool,stamp,sparks,still} from './vfx.js';
 import {lands,tints} from './atlas.js';
 const cache={};
 export function sheet(key){
   if(!cache[key]&&typeof Image!=='undefined'){
-    const img=cache[key]=new Image();
-    img.src=file(key);
+    cache[key]=source('atlas/'+key);
   }
   return cache[key]?.naturalWidth?cache[key]:null;
 }
