@@ -54,7 +54,7 @@ export const BALANCE = {
   CRIT_MULT: 1.5,               // 暴击伤害倍率
   ATK_VARIANCE: 0.2,            // 攻击浮动幅度：atk × (1 ± 0.1)
   OFFLINE_MIN_AWAY: 60,         // lastSaved 距今超过 60 秒才结算离线收益
-  OFFLINE_CAP_SEC: 28800,       // 离线结算时长上限（8 小时）
+  OFFLINE_CAP_SEC: 86400,       // 离线结算基础上限（24 小时）
 
   // ---- M3 刷宝：精英怪 ----
   // combat.js 此前自带同参兜底判定（ELITE_MIN_FLOOR=15/ELITE_CHANCE=0.2），
@@ -503,7 +503,7 @@ export function rollDamage(atk, targetDef, critChance = 0) {
 
 // ---------------------------------------------------------------------------
 // 离线收益：每杀耗时 = max(0.5, 怪物hp / max(0.1, heroDps)) + 1.2 秒
-// elapsedSec 封顶 8 小时（28800）；以当前层 monsterFor(floor, 0) 为代表怪物
+// elapsedSec 基础封顶 24 小时（86400）；以当前层 monsterFor(floor, 0) 为代表怪物
 // （停 Boss 层则按 Boss 体型估算：打不过就是 0 收益，符合直觉）
 // ---------------------------------------------------------------------------
 export function estimateOffline(heroDps, floor, elapsedSec) {

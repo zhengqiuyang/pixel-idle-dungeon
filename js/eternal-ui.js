@@ -273,7 +273,7 @@ function objectives(s,save){
     threshold.disabled=!!e.prestige;
     show(muted,e.small?'恢复完整演出':'精简军团演出');toggle(muted,e.small);
   }
-  root.append(note,grid,el('p','et-help','选择路线将启用托管、取消指定追踪和停层，清层后生效。离线按战力估算逐怪推进，最多 8 小时。'),
+  root.append(note,grid,el('p','et-help','选择路线将启用托管、取消指定追踪和停层，清层后生效。离线按战力估算逐怪推进，初始上限 24 小时，帝国晋升最高 72 小时。'),
     box,el('p','et-help','自动轮回仅在在线、已托管的极限推层中执行。轮回会重置等级、金币、属性强化和本轮遗物，保留装备与永久成长，获得灵魂余烬。'));
   root.refresh=refresh;refresh();return root;
 }
@@ -348,6 +348,7 @@ export function mountEternal(battlefield,{state:s,pilot},openModal){
   };
 }
 
+import {awayStories} from './empire-ui.js';
 export function homecoming(summary){
   const {start,book,realm,floor,atk,firsts,bosses}=summary;
   const block=el('section','et-return');
@@ -363,6 +364,7 @@ export function homecoming(summary){
     card.append(art(key,i,key==='souls'?stage(count):1),el('small','',name));
     row.append(card);
   });
+  if(summary.empire)block.append(awayStories(summary.empire));
   if(summary.night){
     const a=start.night,b=summary.night;
     block.append(el('p','et-help','剑魂 +'+(b.essence-a.essence)+'　·　神兵精通 '+a.level+' → '+b.level+

@@ -1,4 +1,6 @@
 import {lands,current,condition,goals,route,omens,ultimates,relicTraits,owns,tints} from './atlas.js';
+import {pose,drawAlly} from './party-art.js';
+import {still} from './vfx.js';
 import {unitIds,allies,missions,crews,pace} from './scrolls.js';
 import {file,sheets,rect} from '../assets/atlas/frames.js';
 
@@ -11,9 +13,9 @@ export function picture(key,id,cls='n-ico'){
   return d;
 }
 const scene=i=>picture('realm'+Math.floor(i/4),i%4,'w-scene');
-export function realmPages({s,body,button,el,line,head,note,text,commit,go,portrait,paint}){
+export function realmPages({s,army=0,body,button,el,line,head,note,text,commit,go,portrait,paint}){
   const a=s.atlas;
-  let selected=current(s),q=0,tick;
+  let selected=current(s),q=army,tick;
   const row=(...parts)=>{const d=line(...parts);d.classList.add('w-actions');return d};
   function map(){
     const i=selected,[name,boss,target,u,v,path1,path2,hint,item]=lands[i],p=a.zones[i],now=current(s);
@@ -26,14 +28,14 @@ export function realmPages({s,body,button,el,line,head,note,text,commit,go,portr
     banner.append(scene(i),picture('crowns',i,'w-king'),intro,bossTag);
     const progress=note('');
     const lock=button(a.lock===i?'恢复自动巡游':'锁定此界',()=>{
-      a.lock=a.lock===i?-1:i;a.pursue=-1;
+      s.empire.route=-2;a.lock=a.lock===i?-1:i;a.pursue=-1;
       if(a.lock<0)a.auto=true;
       if(s.tome.teach>=57){s.tome.teach=-1;s.eternal.mode='smart'}
       s.pilot.enabled=true;commit();
     },a.lock===i);
     lock.dataset.travel=i;
-    const mode=button('智能挂机 3.0',()=>{
-      a.auto=true;a.lock=-1;a.pursue=-1;s.tome.rotate=true;s.tome.teach=-1;
+    const mode=button('智能挂机 4.0',()=>{
+      s.empire.route=-2;a.auto=true;a.lock=-1;a.pursue=-1;s.tome.rotate=true;s.tome.teach=-1;
       s.pilot.enabled=s.pilot.party=s.pilot.retreat=true;
       s.eternal.mode='smart';delete s.eternal.goal;delete s.eternal.returning;s.stayFloor=false;
       commit();
@@ -86,6 +88,20 @@ export function realmPages({s,body,button,el,line,head,note,text,commit,go,portr
     const order=a.squads[q],team=groups[q],i=order.world;
     const stage=el('div','w-watch'),hero=el('div','w-units'),enemy=picture('crowns',i,'w-foe');
     for(const n of team)hero.append(portrait(n));
+    const start=performance.now(),previous=[];
+    function animate(now){
+      if(!hero.isConnected||still?.matches)return;
+      team.forEach((id,j)=>{
+        const action=pose(id,((now-start)*.001+j)%3);
+        if(previous[j]===action)return;
+        previous[j]=action;
+        const ctx=hero.children[j].getContext('2d');
+        ctx.clearRect(0,0,256,256);
+        drawAlly(ctx,id,128,252,action===1?212:244,action);
+      });
+      requestAnimationFrame(animate);
+    }
+    if(team.length)requestAnimationFrame(animate);
     const timer=note(''),meter=el('div','w-progress'),remaining=el('i');
     meter.append(remaining);
     stage.append(scene(i),hero,enemy,el('b','',lands[i][0]+'　/　'+lands[i][1]),timer,meter);

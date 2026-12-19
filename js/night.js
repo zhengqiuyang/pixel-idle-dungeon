@@ -91,9 +91,11 @@ export function factors(s){
   return [base*(1+gift(s,0)*.14+Math.sqrt(a.seals[0])*.12+(guard?0:k*.06)),
     base*(1+gift(s,1)*.25+Math.sqrt(a.seals[1])*.2+(guard?k*.15:0))];
 }
+import {sight} from './empire.js';
 export function weave(s,m){
   const {w,law,twin}=realm(s.floor);
   invade(s,m);
+  sight(s,m);
   if(!w)return m;
   // Depth continues to grow after the base gear curve flattens.
   const deep=1+Math.max(0,w-5)*.023;

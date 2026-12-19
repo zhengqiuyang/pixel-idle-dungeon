@@ -9,16 +9,28 @@ export function sheet(key){
   }
   return cache[key]?.naturalWidth?cache[key]:null;
 }
+import {rifts} from './empire.js';
+const bases=[.765,.765,.765,.766,.815,.818,.814,.816,.811,.816,.815,.812];
+export function backdrop(c,sheet,i,x,y,w,h){
+  const col=i%2,row=Math.floor((i%4)/2);
+  const sw=sheet.naturalWidth/2,sh=sheet.naturalHeight/2;
+  c.drawImage(sheet,col*sw+2,row*sh+2,sw-4,sh-4,x,y,w,h);
+}
 export function scenery(c,g,t,dx,dy){
   const i=g.land;
   if(i==null)return false;
-  const key='realm'+Math.floor(i/4),img=sheet(key);
+  const fusion=g.rift>=0&&source('orbit/fusion'+Math.floor(g.rift/4));
+  const mixed=fusion?.naturalWidth;
+  const key='realm'+Math.floor(i/4),img=mixed?fusion:sheet(key);
   if(!img)return false;
   if(still?.matches)t=0;
-  const hue=tints[lands[i][3]],base=[377,375,374,373,375,374,371,369,373,374,370,370][i];
+  const hue=mixed?rifts[g.rift].color:tints[lands[i][3]],base=[377,375,374,373,375,374,371,369,373,374,370,370][i];
   c.save();
   c.imageSmoothingEnabled=true;
-  c.drawImage(img,...rect(key,i%4,4),-11+dx+Math.sin(t*.3)*5,-4+dy,662,base);
+  if(mixed){
+    backdrop(c,img,g.rift,-22+dx+Math.sin(t*.28)*7,dy-6,684,306/bases[g.rift]);
+    c.fillStyle=g.side===2?'#5603312e':'#06526117';c.fillRect(0,0,640,360);
+  }else c.drawImage(img,...rect(key,i%4,4),-11+dx+Math.sin(t*.3)*5,-4+dy,662,base);
   c.fillStyle='#100b2640';c.fillRect(0,0,640,360);
   const mist=c.createLinearGradient(0,175,0,312);
   mist.addColorStop(0,'#110c2400');mist.addColorStop(.9,'#110c2466');mist.addColorStop(1,'#08081919');

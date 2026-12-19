@@ -60,7 +60,7 @@ import { EVENTS, MILESTONE_TEXTS } from "./narrative.js";
 import { initAssets, getBg, getSprite, drawAssetSprite } from "./assets.js";
 import {battleEvent,army,finale,resetBattle,aura,transformed} from './awakening.js';
 import {encounters,forms as ascensions} from './chapters.js';
-import { arena, actor, royal } from "./eclipse.js";
+import { arena, actor, royal, overlord } from "./eclipse.js";
 import { knight } from "./knight.js";
 import { landscape } from "./landscape.js";
 import { cue, cueAge, resetCues, advanceCues, behind, foreground, collect, receipt, companion, ward, shield, number } from "./cinema.js";
@@ -724,6 +724,8 @@ function handleEvent(type, p) {
   }
   if(crown?.scene==='battle'){
     nightCue(type,p);
+    if(type==='conquest'){announce(p.name+' · 掠夺 '+p.spell);sfx.awaken();addLog('征服 '+p.name+' · 解锁 '+p.spell)}
+    if(type==='inherit'&&p.mix>=0)sfx.inlay();
     if(type==='harmony')soundLegion(p.unit);
     if(type==='ancestral')sfx.awaken();
   }
@@ -1843,7 +1845,8 @@ function render() {
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
-      const shown=g.secret&&sovereign(ctx,g,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0)
+      const shown=g.lord&&overlord(ctx,g,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0)
+        ||g.secret&&sovereign(ctx,g,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0)
         ||(g.boss||g.thief)&&royal(ctx,g.thief?7:g.enraged&&g.twin!=null?g.twin:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
       if(shown&&g.enemy==='dragon')mouth=[mv.x*2-86,211];
       const mutation=g.wild%4;

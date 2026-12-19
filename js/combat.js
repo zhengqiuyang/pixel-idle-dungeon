@@ -97,7 +97,8 @@ import {build,discover} from './builds.js';
 import {bossBounty,gemMods,recycle} from './smithing.js';
 import {uniqueItem,rollUniqueItem} from './data.js';
 import {owns,pairing,reactions,ultimates} from './atlas.js';
-import {affinity,cooldown,lineup,synergy,dispatch,weapon,awakened,evo,formation,study,allies,unitIds,level,spells,deck,grade} from './scrolls.js';
+import {rifts,powers,inherited,conquest,synthesis,rankOf,trained,regnant,strength,relicGrade} from './empire.js';
+import {crews,affinity,cooldown,lineup,synergy,dispatch,weapon,awakened,evo,formation,study,allies,unitIds,level,spells,deck,grade} from './scrolls.js';
 import {bossAmp,boons,weave,tier,stance,bondLevel,linked,earnNight,goal,march,stalled,bonds,swords} from './night.js';
 import {variant,credit,rank,realms,unitSkill,squad,hasMiracle} from './eternity.js';
 import { byId, chooseMove, stars, mastery, spiritTier, potency } from './techniques.js';
@@ -157,7 +158,7 @@ function muster(data,idx){
   const remaining=BALANCE.MONSTERS_PER_FLOOR-idx;
   if(idx===3){
     const roll=Math.random();
-    eventId=roll<.24?'thief':roll<.45?'raid':roll<.62?'shrine':roll<.8?'cache':'rift';
+    eventId=data.war?'raid':roll<.24?'thief':roll<.45?'raid':roll<.62?'shrine':roll<.8?'cache':'rift';
   }
   const count=Math.min(remaining,eventId==='raid'?7:idx===3?4:3);
   const troop=[data];
@@ -684,9 +685,15 @@ function dealToMonster(dmg, source, evt, extra) {
       if (!finisher) v = Math.ceil(v * .7);
     }
   }
-  if(source==='companion'){
+  if(source==='companion'&&evt!=='rally'){
     const who=extra?.ally??unitIds.indexOf(extra?.id);
     v=Math.round(v*(owns(S,6)?1.4:1)*(weapon(S,who)?1.2:1)*(awakened(S,who)?1.35:1));
+    if(who>=0){
+      const path=trained(S.empire,who);
+      v=Math.ceil(v*(1+rankOf(S.empire,who)*.1+(path===1?.25:0)));
+      if(path===2)addBarrier(.025);
+      if(path===3)gain(5);
+    }
   }
   if(monster.fracture>0)v=Math.round(v*1.3);
   if(monster.data.isBoss)v=Math.round(v*bossAmp(S));
@@ -913,6 +920,7 @@ function spawnMonster() {
   if(lineup(S)[0]%3===2||owns(S,10))addBarrier(.12);
   const data = weave(S,monsterFor(S.floor, idx));
   muster(data,idx);
+  if(data.war||data.lord)musterTime=.14;
 
   // ---- HUD tags 契约：精英/剧毒/高甲（精英与 isElite 来自 data 层）----
   const tags = Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string" && t) : [];
@@ -988,6 +996,8 @@ function onKill(m=monster.data,side=false) {
   if(seal!=null)emit('imprint',{name:boons[seal]+'界印'});
   credit(S,m,p=>emit('discovery',p),goal(S));
   study(S,m,p=>emit('learned',p));
+  const victory=conquest(S,m,lineup(S));
+  if(victory)emit('conquest',{i:victory.i,name:victory.name,spell:victory.spell});
   if(tier(S.echo)>prior)emit('bladeRise',{name:swords[tier(S.echo)]});
   computeDerived(S);
   const b=build(S);
@@ -1529,6 +1539,10 @@ function enemyId(){
   return other!=null&&monster.enraged&&!monster.lockFirst?chapters[other].id:monster?.data.id;
 }
 function bossArt() {
+  if(monster.data.lord){
+    const r=rifts[monster.data.rift];
+    return ultimates[monster.enraged&&!monster.lockFirst?r.b:r.a][0];
+  }
   if(monster.data.secret)return ultimates[monster.data.land][0];
   const moves = arts[enemyId()];
   return moves?.[monster.enraged ? 1 : 0];
@@ -1539,12 +1553,13 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
+    rift:monster?.data.rift,lord:monster?.data.lord,war:monster?.data.war,side:monster?.data.side,
     land:monster?.data.land,secret:monster?.data.secret,
     zone:chapter(S?.floor||1).i,ranks,eventId,thief:monster?.data.thief||0,awake,casting,spiritJob,
     bones:followers?.bones||0,shades:followers?.shades||0,freeze:active?monster.freeze:0,poison:active?monster.poison:0,
     chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
-    wild:monster?.data.wild,enemy:enemyId(),twin:monster?.data.twin, move: active && monster.data.isBoss ? (monster.lockFirst&&!monster.data.secret ? arts[monster.data.id][0] : bossArt()) : "",
+    wild:monster?.data.wild,enemy:enemyId(),twin:monster?.data.twin, move: active && monster.data.isBoss ? (monster.lockFirst&&!monster.data.secret&&!monster.data.lord ? arts[monster.data.id][0] : bossArt()) : "",
     active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
     exposed: active && monster.data.isBoss && swing % 3 === 2,
     ready: active && !attempted && monTimer <= GUARD_WINDOW,
@@ -1585,13 +1600,13 @@ export function counter(style) {
   }
 }
 
-function sovereignStrike(m,base,second){
+function sovereignStrike(land,base,second){
   const scale=second?1.25:1;
   const pulse=(n,mult)=>{
     monster.pulses=n;monster.delay=.32;monster.burn=Math.ceil(base*mult*scale);
   };
   const restore=f=>{monster.hpNow=Math.min(monster.maxHp,monster.hpNow+Math.ceil(monster.maxHp*f*scale))};
-  switch(m.land){
+  switch(land){
     case 0:monster.minions=second?6:4;break;
     case 1:heroShieldHp=Math.floor(heroShieldHp*.4);pulse(4,.28);break;
     case 2:night.casts=night.casts.map(v=>Math.max(0,v)+1.6*scale);break;
@@ -1624,7 +1639,9 @@ function monsterAttack() {
     const second = monster.enraged && !monster.lockFirst;
     const id=enemyId();
     monster.lockFirst = false;
-    if(m.secret)factor=sovereignStrike(m,base,second);
+    const rift=m.lord&&rifts[m.rift];
+    const land=rift?(second?rift.b:rift.a):m.land;
+    if(rift||m.secret)factor=sovereignStrike(land,base,second);
     else if (!second && ['treant','boneLord','vampire'].includes(id)) {
       monster.minions = 3;
     } else if (['boneLord','treant','vampire'].includes(id)) {
@@ -1638,7 +1655,7 @@ function monsterAttack() {
     } else {
       factor = second ? 1.85 : 1.4;
     }
-    emit("bossArt", { id, move:m.secret?ultimates[m.land][0]:arts[id][Number(second)], second });
+    emit("bossArt", { id, move:rift||m.secret?ultimates[land][0]:arts[id][Number(second)], second });
   }
   receiveStrike(Math.ceil(base * factor), mods, m);
 }
@@ -1991,6 +2008,88 @@ function bookStrike(name,kind,color,base,extra){
 export function spellState(){
   return night?.casts.map((cd,i)=>({id:night.deck[i]??-1,cd:Math.max(0,Math.ceil(cd))}))||[];
 }
+// The combat clock owns the strike. Visuals only consume the emitted event.
+let musterTime=0,echoTime=0,brigade=0;
+// Each rift's accumulated resource shapes the next engagement. A retry
+// can't redeem it twice, and these opening effects do not award kills.
+function enterRift(i,z){
+ const {x,n,p}=z;
+ const echo=(id,count,power)=>{
+  for(let j=0;j<count;j++)monster.echoes.push({id,source:'skill',area:true,
+   delay:.55+.18*j,amount:Math.ceil(S.hero.atk*power)});
+ };
+ switch(i){
+  case 0:night.army=3;followers.bones=Math.max(followers.bones,x);break;
+  case 1:if(p)echo('thorn',Math.min(3,p),.7);break;
+  case 2:if(x)monster.freeze=.72;else applyBurn(S.hero.atk*.52,2,collectMods());break;
+  case 3:if(n%8<4)addBarrier(x*.025);else gain(4+p*2);break;
+  case 4:if(p&&x===0)monster.fracture=3;else gain(x*3);break;
+  case 5:if(x)echo('echo',x,1.15);break;
+  case 6:if(p)echo('bolt',Math.ceil(p/2),1.35);break;
+  case 7:monster.freeze=x*.22;break;
+  case 8:if(n%4===3)echo('blood',2,1.4);break;
+  case 9:addBarrier(x*.027);break;
+  case 10:if(x)echo('bolt',x,.47);break;
+  case 11:if(x){night.casts=night.casts.map(t=>t-x*.55);gain(x*5)}break;
+ }
+}
+function callEmpire(dt){
+ const e=S.empire,m=monster.data;
+ if(!e)return;
+ if(m.rift>=0&&!m.arrived){
+  m.arrived=true;enterRift(m.rift,e.zones[m.rift]);
+ }
+ if(m.war||m.lord){
+  musterTime-=dt;
+  if(musterTime<=0){
+   musterTime=1.65;
+   const groups=crews(S);
+   for(let j=0;j<4;j++){
+    const index=brigade++%4,units=groups[index];
+    if(!units.length)continue;
+    const f=e.fronts[index];
+    const rate=units.reduce((total,i)=>total+.68+rankOf(e,i)*.16,0)+Math.log2(1+f.wins)*.1;
+    e.sorties++;
+    dealToMonster(S.hero.atk*rate,'companion','rally',{area:true,index,units,
+      unit:{spell:'第 '+(index+1)+' 军 · 合围',color:'#ffcf78'}});
+    break;
+   }
+  }
+ }
+ if(phase!=='fight')return;
+ echoTime-=dt;
+ if(echoTime>0)return;
+ const ids=inherited(e);
+ if(!ids.length)return;
+ const mix=synthesis(ids),gear=regnant(e),tier=gear<0?0:relicGrade(strength(e,gear));
+ const mods=collectMods(),atk=S.hero.atk;
+ const skill=mix>=0?rifts[mix].spell:powers[ids[0]][0];
+ const color=mix>=0?rifts[mix].color:'#ffce85';
+ echoTime=tier>=3?2.8:3.8;
+ let amount=1+ids.length*.38+(mix>=0?1.3:0)+tier*.18,area=false;
+ for(const n of ids){
+  switch(n){
+   case 0:night.army=4;followers.bones=Math.min(6,followers.bones+2);amount+=followers.bones*.16;break;
+   case 1:applyBurn(atk*.82,3,mods);break;
+   case 2:monster.freeze=Math.max(monster.freeze,.95);break;
+   case 3:healHero(Math.ceil(S.hero.maxHp*.09),mods);break;
+   case 4:healHero(Math.ceil(atk*.63),mods);break;
+   case 5:addBarrier(.13);break;
+   case 6:area=true;amount+=.85;break;
+   case 7:for(const delay of [.15,.3])monster.echoes.push({id:'bolt',area:false,amount:atk,source:'skill',delay});break;
+   case 8:monster.fracture=Math.max(monster.fracture||0,1.7);break;
+   case 9:monster.echoes.push({id:'echo',area:true,amount:atk*2,source:'skill',delay:.35});break;
+   case 10:area=true;amount+=.4*Math.min(4,ranks.length);break;
+   case 11:gain(32);break;
+  }
+ }
+ if(tier>=2){
+  if(gear%3===0)area=true;
+  if(gear%3===1)addBarrier(.08);
+  if(gear%3===2)monster.echoes.push({id:'star',area:true,amount:atk*1.6,source:'skill',delay:.24});
+ }
+ dealToMonster(atk*amount,'skill','inherit',{mix,ids,area,unit:{spell:skill,color}});
+}
 function callNight(dt){
   const a=S.echo,b=S.tome,n=night,i=n.link;
   monster.fracture=Math.max(0,(monster.fracture||0)-dt);
@@ -2073,6 +2172,7 @@ export function init(state, h) {
   hostTimers={pets:{left:1.1,turn:0},souls:{left:2.3,turn:0}};
   resetSkills();
   clearFollowers();
+  musterTime=brigade=0;echoTime=.45;
   ranks=[];eventId=spiritJob='';awake=casting=readyTime=0;
   S = state || null;
   hooks = h || null;
@@ -2264,6 +2364,8 @@ export function update(dt) {
         }
       }
       flank(dt);
+      if(phase!=='fight')break;
+      callEmpire(dt);
       if(phase!=='fight')break;
       callNight(dt);
       if(phase!=='fight')break;

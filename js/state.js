@@ -67,6 +67,7 @@ import { fresh, power } from './eternity.js';
 import {atlas} from './atlas.js';
 import {library,unitIds,recruit} from './scrolls.js';
 import { legacy,factors } from './night.js';
+import {empire,empireStats,hours} from './empire.js';
 import { awayMarch } from './away.js';
 import { skillUnlocked } from './skills.js';
 import { relicMods, talentMods } from "./relics.js";
@@ -116,7 +117,7 @@ export function newGame() {
     prestigeCount: 0,
     bestFloor: 1,
     talents: {},
-    pilot:pilotSettings(), practice:{}, eternal:fresh(),echo:legacy(),tome:library(),atlas:atlas(),
+    pilot:pilotSettings(), practice:{}, eternal:fresh(),echo:legacy(),tome:library(),atlas:atlas(),empire:empire(),
     skills: { crack: 0, shield: 0, warcry: 0 },
     party: {
       unlocked: { vera: false, irene: false, kai: false },
@@ -419,6 +420,7 @@ export function sanitizeState(raw) {
   s.echo=legacy(raw.echo,s.stats,s.bestFloor);
   s.tome=library(raw.tome);
   s.atlas=atlas(raw.atlas);
+  s.empire=empire(raw.empire||{souls:s.atlas.zones.map(z=>z.wins)});
   recruit(s);
   s.forge=cleanForge(raw.forge);
   s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
@@ -577,8 +579,9 @@ export function computeDerived(state) {
   if(b.raven>=2)critPts+=10;
   const resonance = (1 + mastery(state).bonus * .01) * (1 + power(state.eternal) * .01);
   const [blade,ward]=factors(state);
-  h.atk = Math.max(1, Math.round(atk * job.force * resonance * blade));
-  h.maxHp = Math.max(1, Math.round(maxHp * resonance * ward));
+  const [valor,fort]=empireStats(state.empire);
+  h.atk = Math.max(1, Math.round(atk * job.force * resonance * blade * valor));
+  h.maxHp = Math.max(1, Math.round(maxHp * resonance * ward * fort));
   h.def = Math.max(0, Math.round(def * 10) / 10);
   // 封顶含「上限提升量」词条：critBreak 每级 critCap 0.02 = 暴击上限 +2 百分点；
   // aspdBreak 每级 aspdCap 0.05 = 攻速上限 +0.05 倍/秒（relics.js 文件头约定 2）
@@ -657,7 +660,7 @@ export function applyXp(state, amount) {
 
 // ---------------------------------------------------------------------------
 // 离线结算：elapsed 超过 OFFLINE_MIN_AWAY(60s) 才结算；
-// 时长封顶 8 小时；随机掉落上限 OFFLINE_DROP_CAP(10) 件（data.rollOfflineDrops）。
+// 时长由出发时的帝国等级决定；随机掉落上限 OFFLINE_DROP_CAP(10) 件（data.rollOfflineDrops）。
 // 离线期间按「持续击杀」处理：结算后满血回归。
 // 返回 { minutes, gold, xp, kills, items, levelsGained } 供 showOfflineModal。
 // ---------------------------------------------------------------------------
@@ -665,7 +668,7 @@ export function grantOffline(state, elapsedSec) {
   if (!state || typeof state !== "object") return null;
   const away = Number(elapsedSec);
   if (!Number.isFinite(away) || away < BALANCE.OFFLINE_MIN_AWAY) return null;
-  const capped = Math.min(BALANCE.OFFLINE_CAP_SEC, away);
+  const capped = Math.min(hours(state.empire)*3600, away);
   if (!state.stats || typeof state.stats !== "object") {
     state.stats = { kills: 0, bossKills: 0, totalGold: 0 }; // 防御非 newGame/sanitize 产出的 state
   }

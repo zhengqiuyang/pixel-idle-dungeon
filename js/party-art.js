@@ -1,3 +1,5 @@
+import {drawRecruit} from './poses.js';
+import {cels} from '../assets/orbit/cels.js';
 import {source,load} from './resources.js';
 
 // Full silhouettes, in the same order as scrolls.allies. The paintings are
@@ -19,8 +21,23 @@ export const allyFrames=bounds.map(([l,t,r,b],i)=>({
   rect:[l,t,r-l,b-t]
 }));
 
-export function drawAlly(c,i,x,y,size){
-  const {key,rect}=allyFrames[i],img=source(key);
+export const sheetOf=i=>i<12?0:i<24?1:2;
+export function pose(i,t){
+  if(t<0||t>=.72)return -1;
+  const windup=.115+(i%4)*.024;
+  return t<windup?0:t<windup+.18?1:t<.59?2:-1;
+}
+export function drawAlly(c,i,x,y,size,action=-1){
+  let {key,rect}=allyFrames[i],img=source(key);
+  if(i<3&&(action===0||action===1)&&drawRecruit(c,i,x,y,size,action))return;
+  if(action>=0&&i>=3){
+    const n=sheetOf(i),art='act'+n+action;
+    const sprite=source('orbit/'+art);
+    if(sprite.naturalWidth&&cels[art]){
+      img=sprite;rect=cels[art][i<12?i-3:i%12];
+      size*=action===1?1.18:1.05;
+    }
+  }
   if(!img.naturalWidth)return;
   const w=rect[2],h=rect[3],scale=size/Math.max(w,h);
   c.imageSmoothingEnabled=true;

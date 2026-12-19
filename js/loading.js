@@ -2,7 +2,8 @@ import {source,available,load,parallel,background} from './resources.js';
 import {current,goals} from './atlas.js';
 import {squad,rank} from './eternity.js';
 import {unitIds} from './scrolls.js';
-import {allyFrames} from './party-art.js';
+import {activeRift} from './empire.js';
+import {allyFrames,sheetOf} from './party-art.js';
 
 // Resolve after offline settlement. An imported save can start in any realm,
 // on a sovereign, with any job, party, transformed familiar or set of wings.
@@ -28,6 +29,16 @@ export function firstScene(s,debug=null,classic=[]){
   unitIds.forEach((id,i)=>{
     if(s.party.unlocked[id])keys.add(allyFrames[i].key);
   });
+  const i=activeRift(s);
+  if(!debug&&!classic.length&&i>=0){
+    keys.add('orbit/fusion'+Math.floor(i/4));
+    if(s.floor%5===0)keys.add('orbit/lords');
+  }
+  for(const id of s.party.active){
+    const j=unitIds.indexOf(id);
+    if(j>=3)for(let a=0;a<3;a++)keys.add('orbit/act'+sheetOf(j)+a);
+    else if(j>=0){keys.add('eclipse/prepare');keys.add('eclipse/release')}
+  }
   return [...keys];
 }
 
@@ -44,6 +55,8 @@ export function meter(keys,onChange){
 }
 
 function stage(key){
+  if(key.startsWith('orbit/fusion'))return ['正在展开融合世界','融合战场'];
+  if(key.startsWith('orbit/'))return ['正在集结远征军','军团'];
   if(/title|city|citizens/.test(key))return ['正在唤醒王城','王城'];
   if(/realm|cathedral|worlds|dungeon_base/.test(key))return ['正在展开世界地图','地图'];
   if(/move-|wounds|beasts|court|monarchs|crowns|crew|roster|sprites|kings|familiars/.test(key))return ['正在集结战斗角色','角色'];
@@ -103,6 +116,8 @@ export function reveal(){
     window.setTimeout(()=>veil.remove(),440);
     const priority=['atlas/realm0','atlas/realm1','atlas/realm2','atlas/crowns','eclipse/monarchs',
       'eclipse/court','eclipse/coil','eclipse/rush','eclipse/prepare','eclipse/release','eternal/roster','atlas/crew0','atlas/crew1'];
+    priority.push('orbit/lords','orbit/relics','orbit/fusion0','orbit/fusion1','orbit/fusion2','orbit/empire');
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)priority.push('orbit/act'+i+j);
     for(const key of priority)source(key);
     background(priority);
   }));

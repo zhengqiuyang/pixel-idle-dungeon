@@ -115,12 +115,12 @@ try{
 
   const away=newGame();
   const result=grantOffline(away,288000);
-  assert.equal(result.minutes,480);
+  assert.equal(result.minutes,1440);
   assert(away.frontier>5&&result.summary.bosses>0);
   assert.equal(away.stats.kills,result.kills);
   assert.equal(away.stats.bossKills,result.summary.bosses);
   assert.equal(away.eternal.kills,result.kills);
-  assert.equal(away.eternal.time,28800);
+  assert.equal(away.eternal.time,86400);
   assert.equal(result.summary.book.total,census(away.eternal).total);
   assert(result.items.length<=10);
   assert(away.hero.atk>10&&result.summary.firsts.length>0);

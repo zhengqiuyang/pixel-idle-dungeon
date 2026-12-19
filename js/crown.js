@@ -1,4 +1,5 @@
 import {btn,node,jewel,workshop} from './workshop.js';
+import {capLevel,capitals} from './empire.js';
 import {openModal,openCityPane,refreshUI,addLog} from './ui.js';
 import {computeDerived,saveGame} from './state.js';
 import {walk,citizen} from './motion.js';
@@ -189,7 +190,7 @@ export function mountCrown(s,actions,afterStart){
       started=true;actions.markIntroSeen();afterStart();
     }
   };
-  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','万 界 远 征'),
+  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','万 界 轮 回'),
     btn('进入王城',()=>begin('city'),'enter-city'),
     btn('',()=>begin('battle'),'quick-start'),node('p'));
   layer.append(menu);
@@ -236,7 +237,7 @@ export function mountCrown(s,actions,afterStart){
     hero.ty=515+clamp((720*(e.clientY-box.top)/box.height-515)/134)*134;
   };
   const dock=node('nav','city-dock');
-  dock.append(btn('标题',()=>setScene('title')),btn('职业圣殿',()=>openCityPane('job')),btn('藏珍图鉴',()=>document.querySelector('.book-open').click()),btn('神话锻造',()=>forge('myth')),btn('出城远征　›',()=>begin('battle'),'btn btn-primary'));
+  dock.append(btn('标题',()=>setScene('title')),btn('永恒帝国',()=>document.querySelector('.ep-entry').click()),btn('职业圣殿',()=>openCityPane('job')),btn('藏珍图鉴',()=>document.querySelector('.book-open').click()),btn('神话锻造',()=>forge('myth')),btn('出城远征　›',()=>begin('battle'),'btn btn-primary'));
   const profile=node('section','city-profile'),portrait=node('canvas');
   portrait.width=200;portrait.height=180;
   const mini=portrait.getContext('2d'),info=node('div'),job=node('strong'),life=node('meter'),report=node('small');
@@ -271,7 +272,7 @@ export function mountCrown(s,actions,afterStart){
       const rain=weatherOverride<0?[0,1,0,2][Math.floor(t/29)%4]:weatherOverride;
       const showProfile=profile.offsetWidth>0;
       notify(weatherBtn,(weatherOverride<0?'自动 · ':'')+weather[rain]+' ⇄');
-      notify(cityName,'余烬王城　'+['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][s.forge.city]);
+      notify(cityName,capitals[capLevel(s.empire)]+'　·　王城 '+['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][s.forge.city]);
       notify(resources,'第 '+s.floor+' 层　·　金币 '+Math.floor(s.gold).toLocaleString('zh-CN')+'　·　精铁 '+s.forge.ore+'　·　神晶 '+s.forge.shards);
       if(notice.hidden!==s.forge.claimed)notice.hidden=s.forge.claimed;
       if(showProfile){

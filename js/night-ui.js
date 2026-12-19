@@ -9,6 +9,8 @@ import {swords,gates,tier,mastery,swordSkin,aspects,bonds,bondLevel,linked,missi
 import {spells,perks,deck,allies,formation,slots,unitIds,lesson,grade,level} from './scrolls.js';
 import {paint as sprite} from './legion-art.js';
 import {tile} from './night-art.js';
+import {rifts,capitals,capLevel} from './empire.js';
+import {openEmpire} from './empire-ui.js';
 import {portrait} from './party-art.js';
 
 import {picture,realmPages} from './realm-ui.js';
@@ -44,6 +46,8 @@ export function mountNight(field,{state:s},modal,cityPane){
     const b=button(tabs[i],()=>open(i));b.dataset.night=i;
     b.prepend(icon([13,14,8,9,5,15,15,13,12][i]));nav.append(b);
   }
+  const empire=button('万界轮回',()=>openEmpire(s,modal,open,document.body.dataset.scene==='city'?2:0));
+  empire.classList.add('ep-entry');nav.prepend(empire);
   const panel=button('管理',()=>{s.echo.focus=false;refresh();saveGame(s)});
   const home=button('回城',()=>document.querySelector('.map-open.home')?.click());
   const report=button('深渊',()=>open(0));report.dataset.night=0;
@@ -67,14 +71,15 @@ export function mountNight(field,{state:s},modal,cityPane){
     const g=guardState(),w=realm(s.floor);
     const put=(d,t)=>{if(d.textContent!==t)d.textContent=t};
     const land=g.land??current(s);
-    put(zone,lands[land][0]+' · '+s.floor+' 层');
+    const r=rifts[g.rift];
+    put(zone,(r?.name||lands[land][0])+' · '+s.floor+' 层');
     put(life,chapters[w.z].name+'　生命 '+Math.ceil(s.hero.hpNow*100/s.hero.maxHp)+'%');
     right.hidden=!view.monster.visible;
     const pct=Math.max(0,Math.min(100,100*view.monsterHp/Math.max(1,view.monsterMaxHp)));
     fill.style.width=pct+'%';
-    put(enemy,(g.secret?lands[land][1]:g.boss?(chapters.find(c=>c.id===g.enemy)?.boss||'首领'):g.thief?'宝藏哥布林':g.elite?'精英':'敌群')+'　'+
+    put(enemy,(g.lord?r.boss:g.secret?lands[land][1]:g.boss?(chapters.find(c=>c.id===g.enemy)?.boss||'首领'):g.thief?'宝藏哥布林':g.elite?'精英':'敌群')+'　'+
       (g.boss?(view.bossTimeLeft?Math.ceil(view.bossTimeLeft)+'s':'登场'):(g.ranks.length+1)+' 体'));
-    put(warn,g.exposed?g.move+' · 蓄力':g.freeze?'冰封中':g.secret?'界主':g.twin!=null?'双生首领':'');
+    put(warn,g.exposed?g.move+' · 蓄力':g.freeze?'冰封中':g.lord?'融合领主':g.war?'军团会战':g.secret?'界主':g.twin!=null?'双生首领':'');
     if(tablet.offsetWidth){
       spellState().forEach(({id,cd},i)=>{
         const item=live[i];
@@ -94,9 +99,11 @@ export function mountNight(field,{state:s},modal,cityPane){
     const target=goal(s);
     const route=s.stayFloor?'停留本层':!s.pilot.enabled?'托管暂停':a.train?'回撤整备 · 剩 '+a.train+' 层':target?'寻找'+target.name:
       e.mode==='study'&&s.tome.teach>=0?'寻卷 · '+spells[s.tome.teach].name:plans[e.mode];
-    put(status,performance.now()<expiry?message:(s.atlas.pursue>=12&&s.pilot.enabled?'招募 · '+allies[s.atlas.pursue][1]:route)+'　·　'+(g.secret?'界主讨伐 · '+lands[land][1]:worldStatus(land,s.atlas.zones[land])));
+    const progress=r?s.empire.zones[g.rift].p:0;
+    const task=g.lord?'掠夺 · '+r.spell:progress>=6?'下位首领 · '+r?.boss:r?.verb+' '+progress+'/6';
+    put(status,performance.now()<expiry?message:r?(g.war?'军团集结':capitals[capLevel(s.empire)])+'　·　'+task:(s.atlas.pursue>=12&&s.pilot.enabled?'招募 · '+allies[s.atlas.pursue][1]:route)+'　·　'+(g.secret?'界主讨伐 · '+lands[land][1]:worldStatus(land,s.atlas.zones[land])));
   }
-  function open(first){
+  function open(first,army=0){
     const a=s.echo,b=s.tome,e=s.eternal;
     const root=el('section','eternal n-hub'),menu=el('nav','n-menu'),body=el('div','n-page');
     let tab=first,chosen=deck(s).find(i=>i>=0)??0,kind=0,friend=Math.max(0,unitIds.indexOf(s.party.active[0])),room=0,signature;
@@ -111,7 +118,7 @@ export function mountNight(field,{state:s},modal,cityPane){
       commit();
     }
     function go(i){tab=i;replay=null;paint();root.closest('.modal-box')?.scrollTo(0,0)}
-    const worlds=realmPages({s,body,button,el,line,head,note,text,commit,go,portrait,paint});
+    const worlds=realmPages({s,army,body,button,el,line,head,note,text,commit,go,portrait,paint});
     [7,1,2,8,0,3,4,5,6].forEach(i=>{const d=button(tabs[i],()=>go(i));d.dataset.hub=i;menu.append(d)});
     root.append(menu,body);
     function focus(title,sub,img){
@@ -130,7 +137,7 @@ export function mountNight(field,{state:s},modal,cityPane){
         tile.append(art('souls',i,Math.max(1,stage(e.souls[i]))),note(f+' 层'),el('b','',g?boons[g-1]:c.name.slice(0,2)));
         path.append(tile);
       });
-      body.append(path,head('智能挂机 3.0　·　'+(s.pilot.enabled?plans[e.mode]:'暂停中')));
+      body.append(path,head('智能挂机 4.0　·　'+(s.pilot.enabled?plans[e.mode]:'暂停中')));
       const modes=line(button('智能调度 '+(s.atlas.auto?'开':'关'),()=>{s.atlas.auto=!s.atlas.auto;commit()},s.atlas.auto));
       for(const id of ['smart','push','forge','bond','book']){
         const d=button(plans[id],()=>setMode(id),id===e.mode&&s.pilot.enabled);

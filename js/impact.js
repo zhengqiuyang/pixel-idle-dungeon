@@ -23,7 +23,7 @@ export function describeHit(type,p){
   const title=p.unit?p.unit.spell:move&&!p.echo?(p.resonant?`共鸣 · ${move.name}`:move.name):p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
   const delay = p.fatal||move||p.unit ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
-  return {highlight:p.reaction>=0||p.scroll>=105||type==='harmony'||type==='ancestral',technique:p.technique,echo:p.echo,nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
+  return {highlight:type==='rally'||type==='inherit'||p.reaction>=0||p.scroll>=105||type==='harmony'||type==='ancestral',technique:p.technique,echo:p.echo,nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.

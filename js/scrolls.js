@@ -159,10 +159,12 @@ export function pace(s,q,team){
   if(!team.length)return 0;
   const home=team.filter(i=>lands[q.world].slice(3,5).includes(affinity[i])).length;
   const match=team.some(i=>pairing(affinity[team[0]],affinity[i])>=0);
-  return (.6+team.length*.24+home*.14+(match?.3:0)+team.filter(i=>weapon(s,i)).length*.05)*(owns(s,11)?1.25:1);
+  return (.6+team.length*.24+home*.14+(match?.3:0)+team.filter(i=>weapon(s,i)).length*.05+team.filter(i=>trained(s.empire,i)===3).length*.2)*(owns(s,11)?1.25:1);
 }
+import {passage,sortie,trained,apprentice} from './empire.js';
 export function dispatch(s,seconds,notify=()=>{}){
   if(!(seconds>0))return;
+  passage(s,seconds,allies);
   const groups=crews(s),b=s.tome;
   s.atlas.squads.forEach((q,j)=>{
     const team=groups[j];
@@ -174,6 +176,7 @@ export function dispatch(s,seconds,notify=()=>{}){
     for(let n=0;n<runs;n++){
       const z=q.world,p=s.atlas.zones[z];
       q.trips++;
+      sortie(s,team,j);
       if(q.job===0){
         const base=57+z*4,t=b.teach;
         const id=t>=base&&t<base+3?t:[base,base+1,base+2].sort((a,c)=>b.pages[a]-b.pages[c])[0];
@@ -258,6 +261,7 @@ export function study(s,m,notify=()=>{}){
     const id=unitIds[i];
     if(!s.party.unlocked[id])continue;
     const before=b.favor[i];
+    if(s.party.active.includes(id))apprentice(s.empire,i,m.isBoss?6:1);
     b.favor[i]+=s.party.active.includes(id)?(m.isBoss?10:3):1;
     if(before<60&&b.favor[i]>=60||Math.floor(before/300)<Math.floor(b.favor[i]/300))learn(i+21);
     if(i>=3)s.party.levels[id]=level(s,i);
