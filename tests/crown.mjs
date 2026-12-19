@@ -60,7 +60,7 @@ try{
   offline.lootFilter.autoSellBelow=3;
   const income=grantOffline(offline,28800);
   assert.ok(income.recycledOre>0);
-  assert.equal(income.recycledOre,offline.forge.ore);
+  assert.equal(income.recycledOre+income.expeditionOre,offline.forge.ore);
   assert.equal(income.autoSoldCount,0);
   assert.equal(offline.forge.shards,0);
   const gemset={weapon:{socket:0},armor:{socket:7},head:{socket:14},trinket:{socket:21}};

@@ -1,3 +1,4 @@
+import {invade,owns} from './atlas.js';
 import {studyRoute} from './scrolls.js';
 import {chapters} from './chapters.js';
 import {nextFloor,names,patrons,miracles,census} from './eternity.js';
@@ -92,6 +93,7 @@ export function factors(s){
 }
 export function weave(s,m){
   const {w,law,twin}=realm(s.floor);
+  invade(s,m);
   if(!w)return m;
   // Depth continues to grow after the base gear curve flattens.
   const deep=1+Math.max(0,w-5)*.023;
@@ -145,7 +147,7 @@ export function blessing(s,z,w){
   return [0,1,4,3,4,0,1][(w*3+z)%7];
 }
 export function bossAmp(s){
-  return 1+gift(s,4)*.2+Math.sqrt(s.echo.seals[4])*.1;
+  return 1+(owns(s,5)?.2:0)+gift(s,4)*.2+Math.sqrt(s.echo.seals[4])*.1;
 }
 // Majority blessing survives the crossing. Ties favor the last chapter.
 export function imprint(a){
@@ -161,7 +163,7 @@ export function earnNight(s,m,seconds=0,breaks=0,away=false){
   const a=s.echo;
   if(!a)return;
   const {w,z,law}=realm(s.floor),boss=m.isBoss,i=linked(s,boss);
-  const unit=boss?16:1;
+  const unit=(boss?16:1)*(owns(s,0)?1.3:1);
   a.essence+=Math.ceil(unit*(1+Math.sqrt(w)*.34+gift(s,3)*.35+Math.sqrt(a.seals[3])*.15+(law===0?.3:law===2?.5:law===3&&boss?1:0)));
   if(i>=0)a.xp[i]+=(boss?6:1)*(law===6?2:1);
   if(s.floor>=s.frontier&&(boss||s.killsOnFloor>=9)){a.fails=0;a.train=0}
@@ -189,6 +191,7 @@ export function earnNight(s,m,seconds=0,breaks=0,away=false){
 }
 export function ledger(s){
   const a=s.echo;
-  return {sword:tier(a),essence:a.essence,bonds:bonds.filter((_,i)=>!missing(s.eternal,i)).length,
+  return {trips:s.atlas.squads.reduce((v,q)=>v+q.trips,0),crowns:s.atlas.zones.reduce((v,z)=>v+z.wins,0),
+    sword:tier(a),essence:a.essence,bonds:bonds.filter((_,i)=>!missing(s.eternal,i)).length,
     seals:a.trials,pages:s.tome.pages.filter(Boolean).length,level:mastery(a),turn:cycle(s.frontier)+1,book:census(s.eternal).total};
 }

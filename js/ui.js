@@ -685,7 +685,7 @@ function buildPanel(panel) {
   bondSec.appendChild(el('h3', 'sec-title', '羁绊'));
   R.bondList = el('div', 'bond-list');
   bondSec.appendChild(R.bondList);
-  const extended=el('button','btn','十二人编队 · 战技传授　›');
+  const extended=el('button','btn','群星酒馆 · 36 人名册与传授　›');
   extended.onclick=()=>R.night.open(2);
   paneParty.append(extended,emberLine, R.partyCards, bondSec);
   R.paneParty = paneParty;
@@ -1969,6 +1969,8 @@ function worldMap(s){
 
 let restorePane;
 export function openCityPane(key){
+  if(key==='hall')return R.night.open(5);
+  if(key==='tavern')return R.night.open(2);
   const [pane,label]=key==='party'?[R.paneParty,'猎魔人酒馆 · 小队']:[R.paneJob,'英灵圣殿 · 职业'];
   const hidden=pane.classList.contains('hidden');
   const anchor=document.createComment('city');
@@ -2313,6 +2315,7 @@ export function showOfflineModal(gains) {
   if(g.spirits)rows.push(['新战魂','+'+g.spirits,'gold-text']);
   if(g.treasures)rows.push(['新装备藏品','+'+g.treasures,'gold-text']);
   if(g.bonus)rows.push(['永久成长','攻击与生命 +'+g.bonus+'%','gold-text']);
+  if(g.expeditionOre)rows.push(['远征采矿',fmt(g.expeditionOre)+' 精铁','gold-text']);
   if(g.recycledOre)rows.push(['自动分解',fmt(g.recycledOre)+' 精铁','gold-text']);
   const autoSold = Math.max(0, Math.floor(num(g.autoSoldCount)));
   if (autoSold > 0) rows.push(['自动过滤出售', `${fmt(autoSold)} 件 (+${fmt(g.autoSoldGold)} 金币)`, 'gold-text']);

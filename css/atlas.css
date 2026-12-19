@@ -1,0 +1,95 @@
+.modal-box:has(.n-hub){width:min(1024px,96vw);max-height:94dvh;background:radial-gradient(ellipse at top,#2c2737,#12101b 80%);scrollbar-color:#74553d #16111a}
+.n-hub .n-menu{grid-template-columns:repeat(4,1.5fr) repeat(5,1fr)}
+.n-hub .n-menu button{font-family:var(--title);font-weight:600;white-space:nowrap}
+.n-hub .n-spells,.n-hub .n-team{position:relative;max-height:min(48dvh,460px);overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#805b3d #120e1c;padding-right:4px}
+.n-hub .n-team{grid-template-columns:repeat(6,minmax(0,1fr))}
+.n-team button .n-ico{width:min(100%,88px)}
+.n-hub .n-split{grid-template-columns:minmax(0,1fr) minmax(235px,28%)}
+.n-hub .n-info{background:radial-gradient(ellipse at top,#46333b,#171320 79%);min-width:0}
+.n-hub .n-info .n-ico{width:100px}
+.n-hub .n-team button b{display:block}
+.n-hub .n-spells .n-arcane{border-color:#cf87ff}
+.n-hub .n-locked .n-ico{opacity:.67;filter:saturate(.72)}
+.n-hub .n-ico{background-repeat:no-repeat}
+.w-banner,.w-watch,.w-grid button,.w-squads button{isolation:isolate;position:relative;overflow:hidden;min-width:0;text-shadow:0 2px 4px #040314}
+.w-scene{position:absolute;inset:0;z-index:-2;background-repeat:no-repeat}
+.w-banner,.w-watch{border:1px solid #ac7d42;background:#0d1221}
+.w-banner::before,.w-watch::before,.w-grid button::before,.w-squads button::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#080813f5,#101022b0 45%,#12102105 80%);z-index:-1}
+.w-banner .w-scene{top:-68%;bottom:-66%}
+.w-info{position:relative;width:67%;padding:17px 24px;display:grid;gap:6px}
+.w-info .w-kicker{font-size:12px;color:var(--tint);letter-spacing:.12em}
+.w-info h3{font-size:29px;letter-spacing:.12em;color:#fff0c8;line-height:1.15}
+.w-info p,.w-info b,.w-info small,.w-watch small,.w-squads small,.w-grid small{color:#fff3d8}
+.w-info b{color:var(--tint)}
+.w-king,.w-foe{position:absolute;right:5%;bottom:0;height:100%;aspect-ratio:1;filter:drop-shadow(0 5px 6px #070519a6);background-repeat:no-repeat}
+.w-boss{position:absolute;right:4%;bottom:7%;font:600 15px var(--title);letter-spacing:.12em;padding:5px 14px;background:#10091cde;color:#ffe7ae;border-bottom:1px solid #d0a565}
+.w-progress{height:5px;background:#090911;box-shadow:0 0 0 1px #d5bd8544;overflow:hidden}
+.w-progress i{display:block;height:100%;background:linear-gradient(90deg,#cb8648,var(--tint,#ffdc92));transition:width .4s}
+.w-grid,.w-squads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.w-grid button,.w-squads button{display:flex;flex-direction:column;justify-content:flex-end;text-align:left;align-items:stretch;min-height:0;gap:3px}
+.n-hub .w-grid button{height:clamp(72px,10vh,108px);padding:10px 14px}
+.w-grid button .w-scene{top:-20%;bottom:-16%}
+.w-grid button::before{background:linear-gradient(25deg,#0c0815e8 10%,#10091b55 72%,transparent)}
+.w-grid button b,.w-squads button b{color:#ffedce;font-size:17px;letter-spacing:.08em}
+.w-grid button small{font:12px Georgia,system-ui}
+.w-grid button[aria-pressed=true],.w-squads button[aria-pressed=true]{outline:2px solid #f8cc79;outline-offset:-2px}
+.w-grid button[aria-pressed=true]::before,.w-grid button:hover::before{background:linear-gradient(25deg,#291122df 10%,transparent 70%)}
+.w-actions select{background:#221c2d;color:#fae6c7;border:1px solid #8e663d;min-height:40px;padding:5px 10px;font:inherit;max-width:100%}
+.w-actions button:last-child:not(:first-child){margin-left:auto}
+.w-squads button::before{background:linear-gradient(#0b0c1ac9,#0b081b44,#0c0919e9)}
+.w-party{height:clamp(50px,6vw,76px);display:flex;align-items:end;justify-content:center}
+.w-party .n-ico{width:32%;filter:drop-shadow(1px 2px 3px #100518cc)}
+.w-watch{height:clamp(178px,25vw,308px);padding:14px 22px}
+.w-watch b{font-size:20px}
+.w-watch::before{background:linear-gradient(#0d081bd1,transparent 45%,#0a081b55)}
+.w-watch .w-scene{bottom:-20%;top:-48%}
+.w-foe{height:80%;bottom:5%}
+.w-watch .w-progress{position:absolute;right:7%;width:26%;top:10%}
+.w-watch .w-progress i{background:linear-gradient(90deg,#bd2649,#ffad66)}
+.w-units{position:absolute;bottom:10%;left:3%;width:44%;display:flex;align-items:end;justify-content:flex-end}
+.w-units .n-ico{width:36%;margin-left:-5%;filter:drop-shadow(0 3px 4px #08051a)}
+@media(prefers-reduced-motion:no-preference){
+ .w-king,.w-foe{animation:n-breathe 4s ease-in-out infinite}
+ .w-units .n-ico{animation:w-assist 3s ease-in-out infinite}
+ .w-units .n-ico:nth-child(2){animation-delay:-1s}
+ .w-units .n-ico:nth-child(3){animation-delay:-2s}
+ @keyframes w-assist{0%,30%,100%{transform:none}15%{transform:translate(38%,-6%)}}
+}
+@media(max-width:800px){
+ .n-hub .n-menu button{font-size:12px;padding:4px 2px}
+ .n-hub .n-team{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .n-hub .n-split{grid-template-columns:100%}
+ .n-hub .n-info{grid-row:1;grid-template-columns:72px minmax(0,1fr);align-items:center;text-align:left;gap:5px}
+ .n-hub .n-info .n-ico{width:70px;grid-row:1/5}
+ .n-info :not(.n-ico){grid-column:2}
+ .n-dock .n-ico{display:none}
+ .w-info{width:71%;padding:10px}
+ .w-info h3{font-size:21px}
+ .w-king{width:32%;height:auto;bottom:19%;right:1%}
+ .w-banner .w-scene{inset:0}
+ .w-boss{font-size:12px;padding:4px;right:3%}
+ .w-grid,.w-squads{gap:4px}
+ .w-grid button b,.w-squads button b{font-size:14px}
+ .n-hub .w-grid button{padding:6px}
+ .w-grid button .w-scene{inset:0}
+}
+@media(max-width:620px){
+ .n-hub .n-menu{grid-template-columns:repeat(5,1fr)}
+ .n-hub .n-menu [data-hub="8"]{grid-column:span 2}
+ .n-hub .n-menu button{min-height:35px}
+ .w-grid,.w-squads{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .w-info{width:69%;gap:4px}
+ .w-info b,.w-info small,.w-info .w-kicker{font-size:11px}
+ .w-banner .w-scene{inset:0 -10%}
+ .w-watch b{font-size:13px}
+ .w-watch .w-scene{inset:0}
+ .w-watch{padding:7px}
+ .w-foe{width:40%;height:auto;bottom:8%}
+ .w-watch .w-progress{top:22%;right:4%}
+ .w-units{bottom:14%;width:54%}
+ .n-hub .n-row{gap:4px}
+ .n-hub .n-team b,.n-hub .n-team small{font-size:11px}
+ .n-hub .w-actions button{padding:5px;min-height:35px}
+ .n-hub .w-actions select{font-size:12px;padding:4px}
+ .focused .n-status{font-size:clamp(9px,2.9vw,13px)}
+}

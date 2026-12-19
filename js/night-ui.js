@@ -10,7 +10,10 @@ import {spells,perks,deck,allies,formation,slots,unitIds,lesson,grade,level} fro
 import {paint as sprite} from './legion-art.js';
 import {tile} from './night-art.js';
 
-const tabs=['深渊','战技','小队','共鸣','神兵','殿堂','战报'];
+import {picture,realmPages} from './realm-ui.js';
+import {current,lands,status as worldStatus,reactions,worldOf} from './atlas.js';
+import {presets,affinity,synergy,lineup,captain,cooldown,awakened,weapon,evo} from './scrolls.js';
+const tabs=['深渊','万法之书','群星酒馆','共鸣','神兵','殿堂','战报','万界远征','远征队'];
 const fmt=n=>n.toLocaleString('zh-CN');
 const el=(tag,cls='',t='')=>{const d=document.createElement(tag);d.className=cls;d.textContent=t;return d};
 const line=(...parts)=>{const d=el('div','n-row');d.append(...parts);return d};
@@ -26,8 +29,8 @@ function icon(i,sheet='legacy',n=4){
   d.style.backgroundPosition=i%n*100/(n-1)+'% '+Math.floor(i/n)*100/(n-1)+'%';
   return d;
 }
-const glyph=i=>icon(spells[i].icon,'spells',6);
-const portrait=i=>i<3?icon(i+30,'spells',6):icon(i-3,'roster',3);
+const glyph=i=>i>=33?picture('runes',spells[i].icon):icon(spells[i].icon,'spells',6);
+const portrait=i=>i>=12?picture('crew'+Number(i>=24),i%12):i<3?icon(i+30,'spells',6):icon(i-3,'roster',3);
 let message='',expiry=0;
 export function announce(value){message=value;expiry=performance.now()+2700}
 export function mountNight(field,{state:s},modal,cityPane){
@@ -37,13 +40,13 @@ export function mountNight(field,{state:s},modal,cityPane){
   progress.append(fill);right.append(enemy,progress,warn);left.append(zone,life);hud.append(left,right);
   frame.append(hud,status);
   const nav=el('nav','n-dock');
-  for(const i of [0,1,2,5]){
-    const b=button(i===0?'永夜回响':tabs[i],()=>open(i));b.dataset.night=i;
-    b.prepend(icon([13,14,8,9,5,15][i]));nav.append(b);
+  for(const i of [7,1,2,8]){
+    const b=button(tabs[i],()=>open(i));b.dataset.night=i;
+    b.prepend(icon([13,14,8,9,5,15,15,13,12][i]));nav.append(b);
   }
   const panel=button('管理',()=>{s.echo.focus=false;refresh();saveGame(s)});
   const home=button('回城',()=>document.querySelector('.map-open.home')?.click());
-  const report=button('战报',()=>open(6));
+  const report=button('深渊',()=>open(0));report.dataset.night=0;
   nav.append(report,home,panel);field.append(nav);
   const tablet=el('aside','n-portrait');
   const deckRow=el('div','n-live');
@@ -63,14 +66,15 @@ export function mountNight(field,{state:s},modal,cityPane){
     if(!a.focus)return;
     const g=guardState(),w=realm(s.floor);
     const put=(d,t)=>{if(d.textContent!==t)d.textContent=t};
-    put(zone,chapters[w.z].name+' · '+s.floor+' 层');
-    put(life,w.name+'界　生命 '+Math.ceil(s.hero.hpNow*100/s.hero.maxHp)+'%');
+    const land=g.land??current(s);
+    put(zone,lands[land][0]+' · '+s.floor+' 层');
+    put(life,chapters[w.z].name+'　生命 '+Math.ceil(s.hero.hpNow*100/s.hero.maxHp)+'%');
     right.hidden=!view.monster.visible;
     const pct=Math.max(0,Math.min(100,100*view.monsterHp/Math.max(1,view.monsterMaxHp)));
     fill.style.width=pct+'%';
-    put(enemy,(g.boss?(chapters.find(c=>c.id===g.enemy)?.boss||'首领'):g.thief?'宝藏哥布林':g.elite?'精英':'敌群')+'　'+
+    put(enemy,(g.secret?lands[land][1]:g.boss?(chapters.find(c=>c.id===g.enemy)?.boss||'首领'):g.thief?'宝藏哥布林':g.elite?'精英':'敌群')+'　'+
       (g.boss?(view.bossTimeLeft?Math.ceil(view.bossTimeLeft)+'s':'登场'):(g.ranks.length+1)+' 体'));
-    put(warn,g.exposed?g.move+' · 蓄力':g.freeze?'冰封中':g.twin!=null?'双生首领':'');
+    put(warn,g.exposed?g.move+' · 蓄力':g.freeze?'冰封中':g.secret?'界主':g.twin!=null?'双生首领':'');
     if(tablet.offsetWidth){
       spellState().forEach(({id,cd},i)=>{
         const item=live[i];
@@ -90,7 +94,7 @@ export function mountNight(field,{state:s},modal,cityPane){
     const target=goal(s);
     const route=s.stayFloor?'停留本层':!s.pilot.enabled?'托管暂停':a.train?'回撤整备 · 剩 '+a.train+' 层':target?'寻找'+target.name:
       e.mode==='study'&&s.tome.teach>=0?'寻卷 · '+spells[s.tome.teach].name:plans[e.mode];
-    put(status,performance.now()<expiry?message:route+'　·　'+(w.law<0?'剑魂 '+fmt(a.essence):laws[w.law][0]+'法则'));
+    put(status,performance.now()<expiry?message:(s.atlas.pursue>=12&&s.pilot.enabled?'招募 · '+allies[s.atlas.pursue][1]:route)+'　·　'+(g.secret?'界主讨伐 · '+lands[land][1]:worldStatus(land,s.atlas.zones[land])));
   }
   function open(first){
     const a=s.echo,b=s.tome,e=s.eternal;
@@ -107,7 +111,8 @@ export function mountNight(field,{state:s},modal,cityPane){
       commit();
     }
     function go(i){tab=i;replay=null;paint();root.closest('.modal-box')?.scrollTo(0,0)}
-    tabs.forEach((name,i)=>{const d=button(name,()=>go(i));d.dataset.hub=i;menu.append(d)});
+    const worlds=realmPages({s,body,button,el,line,head,note,text,commit,go,portrait,paint});
+    [7,1,2,8,0,3,4,5,6].forEach(i=>{const d=button(tabs[i],()=>go(i));d.dataset.hub=i;menu.append(d)});
     root.append(menu,body);
     function focus(title,sub,img){
       const div=el('div','n-intro'),copy=el('div');
@@ -125,8 +130,8 @@ export function mountNight(field,{state:s},modal,cityPane){
         tile.append(art('souls',i,Math.max(1,stage(e.souls[i]))),note(f+' 层'),el('b','',g?boons[g-1]:c.name.slice(0,2)));
         path.append(tile);
       });
-      body.append(path,head('智能挂机　·　'+(s.pilot.enabled?plans[e.mode]:'暂停中')));
-      const modes=line();
+      body.append(path,head('智能挂机 3.0　·　'+(s.pilot.enabled?plans[e.mode]:'暂停中')));
+      const modes=line(button('智能调度 '+(s.atlas.auto?'开':'关'),()=>{s.atlas.auto=!s.atlas.auto;commit()},s.atlas.auto));
       for(const id of ['smart','push','forge','bond','book']){
         const d=button(plans[id],()=>setMode(id),id===e.mode&&s.pilot.enabled);
         d.dataset.strategy=id;modes.append(d);
@@ -150,32 +155,43 @@ export function mountNight(field,{state:s},modal,cityPane){
       });
       bar.classList.add('n-deck');
       body.append(bar);
+      const elements=[...equipped.map(i=>spells[i]?.element),...lineup(s).map(i=>affinity[i])];
+      const matches=reactions.filter(([pair])=>[...pair].every(e=>elements.includes(e)));
+      body.append(note('元素联动　'+(matches.map(([p,n])=>p+' · '+n).join('　/　')||'搭配战技与伙伴，四秒内连续施放不同元素触发反应')));
       const filters=line();
-      ['全部 '+b.pages.filter(Boolean).length+'/33',...slots,'传授'].forEach((t,j)=>{
-        filters.append(button(t,()=>{kind=j;chosen=kind===4?21:Math.max(0,j-1);paint()},j===kind));
+      ['全部 '+b.pages.filter(Boolean).length+'/'+spells.length,...slots,'传授','异界','禁术','已得'].forEach((t,j)=>{
+        filters.append(button(t,()=>{kind=j;chosen=j===4?21:j===5?57:j===6?105:j===7?Math.max(0,b.pages.findIndex(Boolean)):Math.max(0,j-1);paint()},j===kind));
       });
       body.append(filters);
       const grid=el('div','n-spells');
       for(const x of spells){
         const i=x.i;
-        if(kind&&!(kind===4?i>=21:x.slot===kind-1))continue;
+        if(kind&&!(kind===7?b.pages[i]:kind===6?i>=105:kind===5?i>=57&&i<105:kind===4?i>=21&&i<57:x.slot===kind-1))continue;
         const item=button('',()=>{chosen=i;paint()},chosen===i);
-        item.setAttribute('aria-label',x.name);item.dataset.spell=i;
+        item.title=x.element+' · '+x.name;item.setAttribute('aria-label',x.name);item.dataset.spell=i;
         item.append(glyph(i),note(b.pages[i]?'★'+grade(b.pages[i]):'未得'));
         if(!b.pages[i])item.className='n-locked';
+        if(i>=105)item.classList.add('n-arcane');
         if(equipped.includes(i))item.classList.add('n-equipped');
         grid.append(item);
       }
       const x=spells[chosen],own=b.pages[chosen],slot=x.slot,pin=b.pins[slot]===chosen;
       const info=el('div','n-info');
-      info.append(glyph(chosen),head(x.name+' · '+slots[slot]),text(perks[x.kind]+'　冷却 '+[5,7,10][slot]+' 秒'),
+      info.append(glyph(chosen),head(x.name+' · '+x.element),text(slots[slot]+' · '+perks[x.kind]+'　'+cooldown(s,x).toFixed(1)+' 秒'),
         note(lesson(chosen)),text(own?'已获得 '+own+' 卷 · 下阶 '+2**grade(own)+' 卷 · 施放 '+b.casts[chosen]+' 次':
-        chosen>=21?'默契 '+b.favor[chosen-21]+' / 60':slot===2?'击败本章首领必得':'章内狩猎至多 18 次必出一卷，追踪优先获得'));
+        chosen>=57?'追踪会自动切换世界':chosen>=21?'默契 '+b.favor[chosen-21]+' / 60':slot===2?'击败本章首领必得':'章内狩猎至多 18 次必出一卷，追踪优先获得'));
+      if(chosen>=105)info.append(text('禁术 · 全体双倍伤害 · '+['召来六名骷髅并驱散护卫','冰封三秒','五道剑光追击','护盾与额外蓄能','时间凝固四秒','七秒崩解与额外重创'][chosen-105]));
+      const combos=reactions.flatMap(([pair,name,desc],i)=>pair.includes(x.element)?[pair.replace(x.element,'')+' → '+name+' · '+desc+' ×'+s.atlas.mixes[i]]:[]);
+      info.append(note(combos.join('　')));
+      if(own>=4)info.append(button(evo(s,chosen)===1?'进化 · 强化 +45% ⇄':'进化 · 冷却 −30% ⇄',()=>{
+        b.branch[chosen]=1-b.branch[chosen];commit();
+      }));
+      else if(own)info.append(note('收集 4 卷开启双分支进化'));
       if(own)info.append(button(pin?'解除固定 · 自动搭配':'固定到'+slots[slot]+'位',()=>{b.pins[slot]=pin?-1:chosen;commit()},pin));
-      else if(chosen>=21&&!s.party.unlocked[unitIds[chosen-21]])info.append(button('查看招募条件',()=>{friend=chosen-21;go(2)}));
+      else if(chosen>=21&&chosen<57&&!s.party.unlocked[unitIds[chosen-21]])info.append(button('查看招募条件',()=>{friend=chosen-21;go(2)}));
       else info.append(button(b.teach===chosen?'取消追踪':'追踪获取',()=>{
         if(b.teach===chosen){setMode('smart');return}
-        b.teach=chosen;setMode('study');
+        s.atlas.pursue=-1;b.teach=chosen;setMode('study');
       },b.teach===chosen));
       const split=el('div','n-split');split.append(grid,info);body.append(split,note('三类战技独立于原职业技能自动释放。重复卷轴自动升阶，调整从下组敌人起生效。'));
     }
@@ -183,7 +199,7 @@ export function mountNight(field,{state:s},modal,cityPane){
       const lineup=line();
       for(let j=0;j<3;j++){
         const i=unitIds.indexOf(s.party.active[j]);
-        const d=button(i>=0?allies[i][1]:'空位',()=>{if(i>=0){friend=i;paint()}},i===friend);
+        const d=button(i>=0?(j?'':'队长 · ')+allies[i][1]:'空位',()=>{if(i>=0){friend=i;paint()}},i===friend);
         if(i>=0)d.prepend(portrait(i));lineup.append(d);
       }
       lineup.classList.add('n-deck');
@@ -192,11 +208,21 @@ export function mountNight(field,{state:s},modal,cityPane){
         if(b.rotate){s.pilot.enabled=s.pilot.party=true;formation(s)}
         commit();
       },b.rotate&&s.pilot.party&&s.pilot.enabled);
-      body.append(lineup,line(rotate,button('酒馆招募',()=>cityPane('party')),note('出战每次 +3 默契，替补 +1。达到 60 传授战技。')));
+      body.append(lineup,line(rotate,button('初始伙伴签约',()=>cityPane('party')),note('出战每次 +3 默契，替补 +1。达到 60 传授战技。')));
+      const teams=line(),members=s.party.active.map(id=>unitIds.indexOf(id)),current=synergy(members);
+      presets.forEach(([title,ids],j)=>{
+        const d=button(title,()=>{
+          const lacks=ids.find(i=>!s.party.unlocked[unitIds[i]]);
+          if(lacks!=null){friend=lacks;paint();return}
+          s.party.active=ids.map(i=>unitIds[i]);b.rotate=false;friend=ids[0];commit();
+        },current===j);
+        d.title=ids.map(i=>allies[i][1]).join(' / ')+' · '+presets[j][3];teams.append(d);
+      });
+      body.append(teams,note(current>=0?presets[current][3]:'点选阵容可一键出战，缺少成员时显示招募条件。首位任队长，出战导师的传授战技伤害 +35%。'));
       const cards=el('div','n-team');
       allies.forEach(([id,name,,floor],i)=>{
         const d=button('',()=>{friend=i;paint()},friend===i);d.dataset.friend=i;
-        const tag=s.party.active.includes(id)?'出战':s.party.unlocked[id]?'替补':floor?floor+' 层':'酒馆';
+        const tag=s.party.active.includes(id)?'出战':s.party.unlocked[id]?'替补':i>=12?lands[worldOf(21+i)][0]:floor?floor+' 层':'酒馆';
         d.append(portrait(i),el('b','',name),note(tag));
         if(!s.party.unlocked[id])d.className='n-locked';
         cards.append(d);
@@ -204,10 +230,20 @@ export function mountNight(field,{state:s},modal,cityPane){
       const [id,name,job,floor,,trait]=allies[friend],active=s.party.active.includes(id);
       const desc=el('div','n-info');
       const x=spells[friend+21];
-      desc.append(portrait(friend),head(job+' · '+name),text(trait+' · '+perks[trait]),note('传授 '+x.name+' · 默契 '+b.favor[friend]));
-      if(!s.party.unlocked[id])desc.append(text(floor?'通关第 '+floor+' 层后自动加入。':'前往酒馆签约。'));
+      desc.append(portrait(friend),head(job+' · '+name),text(affinity[friend]+'系 · '+trait+' · '+perks[trait]),note('队长 · '+captain(friend)),
+        button('传授 '+x.name+' · 默契 '+b.favor[friend],()=>{chosen=21+friend;kind=4;go(1)}));
+      for(const [title,ids,,buff] of presets)if(ids.includes(friend))desc.append(note(title+' · '+ids.map(i=>allies[i][1]).join(' / ')+' · '+buff));
+      if(!s.party.unlocked[id]&&friend>=12){
+        const z=worldOf(friend+21),tracking=s.atlas.pursue===friend;
+        desc.append(text(lands[z][0]+' · '+(friend%2?'击败'+lands[z][1]:'消灭 8 名敌人')),
+          button(tracking?'取消追踪':'追踪招募',()=>{s.atlas.pursue=tracking?-1:friend;setMode('smart')},tracking));
+      }
+      else if(!s.party.unlocked[id])desc.append(text(floor?'通关第 '+floor+' 层后自动加入。':'前往酒馆签约。'));
       else{
-        desc.append(text('默契等级 '+level(s,friend)));
+        desc.append(text('默契等级 '+level(s,friend)),note((weapon(s,friend)?'专武 +20%':'180 解锁专武')+' · '+(awakened(s,friend)?'觉醒 +35%':'600 伙伴觉醒')));
+        if(active&&s.party.active[0]!==id)desc.append(button('任命队长',()=>{
+          s.party.active=[id,...s.party.active.filter(v=>v!==id)];b.rotate=false;commit();
+        }));
         const assign=pos=>{
           b.rotate=false;
           if(active)s.party.active=s.party.active.filter(v=>v!==id);
@@ -253,7 +289,7 @@ export function mountNight(field,{state:s},modal,cityPane){
       const c=census(e),gallery=el('div','n-gallery');
       const entries=[
         ['万兽庭院','pets',e.pets,50],['诸王殿','souls',e.souls,8],['神兵厅','blade',gates.map(n=>a.essence>=n),6],
-        ['英灵堂','team',unitIds.map(k=>s.party.unlocked[k]),12],['藏书阁','scroll',b.pages,33]];
+        ['英灵堂','team',unitIds.map(k=>s.party.unlocked[k]),allies.length],['藏书阁','scroll',b.pages,spells.length]];
       const [,which,all,total]=entries[room];
       const ids=all.flatMap((v,i)=>v?[i]:[]);
       const lights=Math.floor(c.total*7/volume);
@@ -327,14 +363,22 @@ export function mountNight(field,{state:s},modal,cityPane){
       body.append(head('七王讨伐录'),line(...a.wins.map((v,i)=>note(patrons[i]+' × '+v))));
       if(a.recordAt)body.append(text('在线最高首领层 '+a.recordAt+'　·　同层最佳 '+(a.record/1000).toFixed(2)+' 秒'));
     }
-    function stamp(){return [s.floor,tab,b.pages.join(),s.party.active.join(),s.echo.train,tier(a),e.mode,e.souls.filter(Boolean).length].join('|')}
+    function stamp(){return [s.floor,tab,current(s),s.atlas.zones.map(z=>z.wins).join(),s.atlas.squads.map(q=>q.world).join(),unitIds.filter(id=>s.party.unlocked[id]).length,b.pages.filter(Boolean).length,s.party.active.join(),s.echo.train,tier(a),e.mode,e.souls.filter(Boolean).length].join('|')}
     function paint(){
       signature=stamp();
-      Array.from(menu.children).forEach((v,i)=>v.setAttribute('aria-pressed',String(i===tab)));
-      body.replaceChildren();[abyss,scrolls,team,links,forge,hall,report][tab]();
+      Array.from(menu.children).forEach((v,i)=>v.setAttribute('aria-pressed',String(+v.dataset.hub===tab)));
+      const prior=body.querySelector('.n-spells,.n-team');
+      const y=prior?.scrollTop||0;
+      body.replaceChildren();[abyss,scrolls,team,links,forge,hall,report,worlds.map,worlds.fleet][tab]();
+      const list=body.querySelector('.n-spells,.n-team');
+      if(list){
+        list.scrollTop=y;
+        const chosen=list.querySelector('[aria-pressed=true]');
+        if(chosen&&(chosen.offsetTop<y||chosen.offsetTop+chosen.offsetHeight>y+list.clientHeight))list.scrollTop=chosen.offsetTop-list.clientHeight*.4;
+      }
     }
-    root.refresh=()=>{if(tab!==6&&signature!==stamp()&&!root.contains(document.activeElement))paint()};
-    paint();modal('永夜回响',root);
+    root.refresh=()=>{if(tab>=7)worlds.refresh();if(tab!==6&&signature!==stamp()&&!root.querySelector('select:focus')&&!root.querySelector('button:focus-visible'))paint()};
+    modal('万界远征',root);paint();
   }
   refresh.open=open;refresh();return refresh;
 }

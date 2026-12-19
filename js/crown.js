@@ -217,10 +217,10 @@ export function mountCrown(s,actions,afterStart){
   }
   const visits=[
     ['smith','熔火铁匠铺',13,39,()=>forge()],
-    ['tavern','猎魔人酒馆',32,31,()=>openCityPane('party')],
+    ['tavern','群星酒馆',32,31,()=>openCityPane('tavern')],
     ['castle','王庭议事厅',53,21,restore],
     ['gems','星辉工坊',71,36,()=>forge('gems')],
-    ['hall','收藏殿堂',54,49,()=>document.querySelector('[data-night="5"]').click()],
+    ['hall','收藏殿堂',54,49,()=>openCityPane('hall')],
     ['gate','深渊之门',89,27,()=>begin('battle')]
   ];
   for(const [id,name,x,y,fn] of visits){

@@ -677,6 +677,8 @@ function shake(sec) {
 // ---------------------------------------------------------------------------
 import { depth } from './data.js';
 import { expedition, snapshot } from './pilot.js';
+import {scenery} from './realm-art.js';
+import {sovereign} from './eclipse.js';
 import {nightCue,light,procession,visitor} from './night-art.js';
 import {announce} from './night-ui.js';
 import { drawLegion } from './legion-art.js';
@@ -717,7 +719,7 @@ let enemyRush=0;
 function handleEvent(type, p) {
   pilot.event(type,p);
   if(type==='learned'||type==='bladeRise'||type==='imprint'){
-    const label=(type==='learned'?'习得战技':type==='imprint'?'突破世界':'神兵进化')+' · '+p.name;
+    const label=(p.joined?'新伙伴':p.victory?'征服界主':type==='learned'?'习得战技':type==='imprint'?'突破世界':'神兵进化')+' · '+p.name;
     addLog(label);
     if(crown?.scene==='battle'){announce(label);sfx.inlay()}
   }
@@ -1757,7 +1759,7 @@ function render() {
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
     const floor = debugScene?.floor || state.floor;
-    if (!arena(ctx,nowSec,floor,dx,dy)) {
+    if ((debugScene||!scenery(ctx,g,nowSec,dx,dy))&&!arena(ctx,nowSec,floor,dx,dy)) {
       landscape(ctx, nowSec, travel, floor, dx, dy, combat.view.bossTimeLeft > 0);
     }
   } else drawHdBackground(nowSec, dx, dy);
@@ -1838,7 +1840,8 @@ function render() {
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
-      const shown=(g.boss||g.thief)&&royal(ctx,g.thief?7:g.enraged&&g.twin!=null?g.twin:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
+      const shown=g.secret&&sovereign(ctx,g,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0)
+        ||(g.boss||g.thief)&&royal(ctx,g.thief?7:g.enraged&&g.twin!=null?g.twin:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
       if(shown&&g.enemy==='dragon')mouth=[mv.x*2-86,211];
       const mutation=g.wild%4;
       if(!shown&&mutation){

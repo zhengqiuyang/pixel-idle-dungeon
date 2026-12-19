@@ -147,7 +147,26 @@ function draw(c,img,frame,x,y,flash) {
   if(mask)c.restore();
 }
 
+import {sheet as atlasSheet} from './realm-art.js';
+import {rect} from '../assets/atlas/frames.js';
 let lastEnemy;
+export function sovereign(c,g,x,y,t,leap,flash){
+  const img=atlasSheet('crowns');
+  if(!img)return false;
+  const i=g.land,cell=rect('crowns',i);
+  const width=[220,234,233,228,236,229,240,224,221,219,226,232][i];
+  const frame=[...cell,[319,310,322][Math.floor(i/4)],width];
+  const float=[0,4,6,9,10,11].includes(i);
+  x-=leap*66;
+  shadow(c,x,y,width*.34);
+  y-=leap*26+(float?8+Math.sin(t*3)*5:0);
+  lastEnemy={key:g.enemy,img,frame,x,y};
+  c.save();c.imageSmoothingEnabled=true;
+  light(c,x,y-76,121,g.enraged?'#ff5431':'#e1b4ff',.24);
+  draw(c,img,frame,x,y,flash);
+  c.restore();
+  return true;
+}
 export function snapshotEnemy(id){
   if(lastEnemy?.key!==id)return null;
   const {img,frame,x,y}=lastEnemy;

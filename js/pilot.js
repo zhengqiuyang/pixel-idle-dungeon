@@ -134,7 +134,7 @@ export function expedition(s,combat,actions,baseline,log){
       }
       if(type==='down')fallen++;
       if(type==='bossFail')record('首领超时','自动修习神兵后再战');
-      if(type==='learned')record('习得战技',p.name);
+      if(type==='learned')record(p.joined?'新伙伴':p.victory?'征服界主':'习得战技',p.name);
       if(type==='harmony')record('万灵共鸣',p.unit.spell);
       if(type==='bladeRise')record('传世神兵',p.name);
       if(type==='kill'||type==='flankKill')fallen=0;

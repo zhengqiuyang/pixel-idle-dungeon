@@ -13,3 +13,7 @@ node_modules/
 .env
 .env.*
 *.tmp
+
+# Local atlas exports
+/atlas-export/
+/atlas-index/

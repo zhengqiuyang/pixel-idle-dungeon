@@ -1,7 +1,7 @@
 import { BALANCE, monsterFor } from './data.js';
 import { credit, variant, squad, unitSkill, rank, census, realms } from './eternity.js';
 
-import {formation,study,supportRate} from './scrolls.js';
+import {formation,study,supportRate,dispatch} from './scrolls.js';
 import {bossAmp,march,earnNight,linked,goal,bondLevel,stalled,weave,tier,ledger} from './night.js';
 
 // Bounded, per-enemy expedition estimate. Use real floor and encounter rewards,
@@ -16,7 +16,9 @@ export function awayMarch(s,seconds,mult,applyXp,derive){
     firsts.push(p);
   };
   let left=seconds,gold=0,xp=0,kills=0,bosses=0,pending=0,rate=0,high=1,record=null;
+  let settled=seconds;
   const refresh=()=>{
+    if(settled>left){dispatch(s,settled-left);settled=left}
     if(pending)applyXp(s,pending);
     pending=0;
     formation(s);
@@ -69,6 +71,7 @@ export function awayMarch(s,seconds,mult,applyXp,derive){
     }
     if(kills%32===0||kills===8||m.isBoss&&kills<100)refresh();
   }
+  left=0;
   e.time+=Math.floor(seconds);
   refresh();
   s.stats.bossKills+=bosses;

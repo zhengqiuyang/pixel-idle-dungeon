@@ -64,6 +64,7 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // skills.js 的 bondMods(state) 为战斗层羁绊词条（吸血/减伤/爆伤/灼烧/护盾），
 // 离线修习只按起手技能的解锁状态结算。
 import { fresh, power } from './eternity.js';
+import {atlas} from './atlas.js';
 import {library,unitIds,recruit} from './scrolls.js';
 import { legacy,factors } from './night.js';
 import { awayMarch } from './away.js';
@@ -115,7 +116,7 @@ export function newGame() {
     prestigeCount: 0,
     bestFloor: 1,
     talents: {},
-    pilot:pilotSettings(), practice:{}, eternal:fresh(),echo:legacy(),tome:library(),
+    pilot:pilotSettings(), practice:{}, eternal:fresh(),echo:legacy(),tome:library(),atlas:atlas(),
     skills: { crack: 0, shield: 0, warcry: 0 },
     party: {
       unlocked: { vera: false, irene: false, kai: false },
@@ -417,6 +418,7 @@ export function sanitizeState(raw) {
   s.eternal=fresh(raw.eternal||{kills:s.stats.kills,bosses:s.stats.bossKills,nextHunt:s.stats.kills+400});
   s.echo=legacy(raw.echo,s.stats,s.bestFloor);
   s.tome=library(raw.tome);
+  s.atlas=atlas(raw.atlas);
   recruit(s);
   s.forge=cleanForge(raw.forge);
   s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
@@ -674,6 +676,7 @@ export function grantOffline(state, elapsedSec) {
     1 +
     Math.max(0, Number(relicMods(state).offlineMult) || 0) +
     Math.max(0, Number(talentMods(state).offlineMult) || 0);
+  const oreStart=state.forge.ore;
   const {gold:offlineGold,xp:offlineXp,kills,high,summary}=awayMarch(state,capped,offMult,applyXp,computeDerived);
   const rawDrops = kills > 0 ? rollOfflineDrops(kills,high,state.focusSet) : [];
   const tier =
@@ -731,7 +734,7 @@ export function grantOffline(state, elapsedSec) {
     practice:now.used-old.used, stars:now.total-old.total, learned:now.known-old.known,
     rank:now.rank-old.rank, bonus:now.bonus-old.bonus,
     spirits:now.spirits-old.spirits, treasures:now.treasures-old.treasures,
-    recycledOre:state.forge.ore-priorOre,
+    recycledOre:state.forge.ore-priorOre,expeditionOre:priorOre-oreStart,
     autoSoldCount,
     autoSoldGold,
     levelsGained: state.hero.level - lvBefore,

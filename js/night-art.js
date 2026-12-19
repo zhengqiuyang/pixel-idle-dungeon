@@ -3,10 +3,11 @@ import {realm,laws,swordSkin,bonds,tier} from './night.js';
 import {cueAge,cue} from './cinema.js';
 import {paint} from './legion-art.js';
 import {pool,sparks,streak,wave,still} from './vfx.js';
+import {allySprite,resonance} from './realm-art.js';
 import {spells} from './scrolls.js';
 
 const tiles={};
-if(typeof Image!=='undefined')for(const key of ['legacy','roster','worlds']){
+if(typeof Image!=='undefined')for(const key of ['legacy','roster']){
   const img=tiles[key]=new Image();
   img.src=new URL('../assets/eternal/'+key+'.webp',import.meta.url);
 }
@@ -19,7 +20,7 @@ export function tile(c,key,id,x,y,size,angle=0){
   c.save();c.translate(x,y);c.rotate(angle);
   c.drawImage(img,u[col]+3,v[row]+3,u[col+1]-u[col]-6,v[row+1]-v[row]-6,-size/2,-size/2,size,size);c.restore();
 }
-let last,guest,scroll;
+let last,guest,scroll,fusion;
 export function nightCue(type,p){
   if(type==='harmony'||type==='ancestral'){
     last={...p,type};cue('night');
@@ -27,6 +28,7 @@ export function nightCue(type,p){
   if(type==='assist'||type==='legion'||type==='companionSkill'){
     guest={...p,type};cue('guest');
   }
+  if(p.reaction>=0||p.scroll>=105){fusion=p;cue('fusion')}
   if(type==='grimoire'){scroll=p;cue('scroll')}
 }
 export const visitor=()=>cueAge('night')<1?null:cueAge('guest')<.82?guest:null;
@@ -34,15 +36,6 @@ export function light(c,s,t){
   const {law,w}=realm(s.floor),color=laws[law]?.[2];
   if(still?.matches)t=0;
   if(color){
-    const bg=tiles.worlds;
-    if(bg?.naturalWidth&&s.floor%5===0){
-      const i=[0,0,1,3,2][w]??(w%4);
-      const sx=bg.width/2,sy=bg.height/2;
-      c.save();c.imageSmoothingEnabled=true;
-      c.drawImage(bg,sx*(i%2)+4,Math.floor(i/2)*sy+3,sx-8,sy-6,
-        -12+Math.sin(t*.25)*6,-2,664,i<2?430:416);
-      c.restore();
-    }
     c.save();
     c.fillStyle='#100b25';c.globalAlpha=.11+.028*Math.min(5,w);c.fillRect(0,0,640,360);
     c.globalCompositeOperation='screen';
@@ -78,7 +71,8 @@ export function procession(c,s,g,t,back){
       c.save();c.globalAlpha=alpha;
       const x=50+54*Math.sin(q*Math.PI);
       pool(c,x,299,44,6,'#100a15',.72);
-      tile(c,'roster',v.ally-3,x,236-6*Math.sin(q*Math.PI),130,-.045*Math.sin(q*6));c.restore();
+      if(v.ally>=12)allySprite(c,v.ally,x,299-9*Math.sin(q*Math.PI),128);
+      else tile(c,'roster',v.ally-3,x,236-6*Math.sin(q*Math.PI),130,-.045*Math.sin(q*6));c.restore();
     }
     return;
   }
@@ -113,7 +107,8 @@ export function procession(c,s,g,t,back){
       sparks(c,442,245,q-.22,color,20,1.05,5,true);
     }
     c.restore();
-  }else if(cueAge('scroll')<.55&&scroll){
+  }else if(fusion&&cueAge('fusion')<.62)resonance(c,fusion,cueAge('fusion'));
+  else if(cueAge('scroll')<.55&&scroll){
     const dt=quiet?.17:cueAge('scroll'),x=spells[scroll.scroll],tone=x.tone;
     if(x.slot===2)wave(c,212,295,dt,tone,99);
     else if(x.slot===1){

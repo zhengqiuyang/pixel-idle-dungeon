@@ -367,6 +367,7 @@ export function homecoming(summary){
     const a=start.night,b=summary.night;
     block.append(el('p','et-help','剑魂 +'+(b.essence-a.essence)+'　·　神兵精通 '+a.level+' → '+b.level+
       '　·　界印 +'+(b.seals-a.seals)+'　·　新战技 '+(b.pages-a.pages)+'　·　新共鸣 '+(b.bonds-a.bonds)));
+    block.append(el('p','et-help','界主讨伐 '+(b.crowns-a.crowns)+' 次　·　小队远征 '+(b.trips-a.trips)+' 次'));
     if(summary.record)block.append(el('b','','离线最高首领　'+summary.record.floor+' 层 · 估算用时 '+(summary.record.ms/1000).toFixed(1)+' 秒'));
   }
   block.append(headline,el('b','','讨伐首领 '+bosses+' 次　·　新增收藏 '+(book.total-start.book.total)),row);

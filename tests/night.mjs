@@ -17,8 +17,8 @@ try{
   assert(!legacySave.party.unlocked.ronin);
   assert.equal(legacy({chosen:7,gifts:[0,-3,999]}).chosen,-1);
   assert.deepEqual(library({pages:[1],pins:[99,0,-7]}).pins,[-1,-1,-1]);
-  assert.equal(spells.length,33);
-  assert.equal(allies.length,12);
+  assert.equal(spells.length,111);
+  assert.equal(allies.length,36);
   const encounter=newGame();
   encounter.floor=31;
   earnNight(encounter,monsterFor(35,0));
@@ -59,13 +59,14 @@ try{
   assert(new Set(Array.from({length:70},(_,i)=>realm(36+i*5).law)).size===7);
   for(const id of ['vera','irene','kai'])s.party.unlocked[id]=true;
   s.bestFloor=76;recruit(s);
-  assert(unitIds.every(id=>s.party.unlocked[id]));
+  assert(unitIds.slice(0,12).every(id=>s.party.unlocked[id]));
   s.party.active=['vera','irene','kai'];
   for(let i=0;i<60;i++)study(s,monsterFor(71,0));
-  assert(s.tome.pages.every(Boolean));
+  assert(s.tome.pages.slice(0,33).every(Boolean));
   assert(s.tome.favor[0]>s.tome.favor[11]);
   s.tome.pins=[0,10,14];
   assert.deepEqual(deck(s),s.tome.pins);
+  s.atlas.auto=false; // Classic encounter-based formation
   formation(s);
   assert.deepEqual(s.party.active,['ranger','void','smith']);
   s.floor=75;formation(s);
@@ -137,5 +138,5 @@ try{
     assert.equal(result.summary.book.total,708);
   }
   assert(mastery(full.echo)>high);
-  console.log('Night: 33 spells, 12 allies, 5 resonance casts, changing worlds, seal integrity, saves and offline growth passed');
+  console.log('Night: legacy spells and allies, 5 resonance casts, changing worlds, seal integrity, saves and offline growth passed');
 }finally{Math.random=old}

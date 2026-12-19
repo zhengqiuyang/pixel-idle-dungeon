@@ -96,7 +96,8 @@ import {
 import {build,discover} from './builds.js';
 import {bossBounty,gemMods,recycle} from './smithing.js';
 import {uniqueItem,rollUniqueItem} from './data.js';
-import {formation,study,allies,unitIds,level,spells,deck,grade} from './scrolls.js';
+import {owns,pairing,reactions,ultimates} from './atlas.js';
+import {affinity,cooldown,lineup,synergy,dispatch,weapon,awakened,evo,formation,study,allies,unitIds,level,spells,deck,grade} from './scrolls.js';
 import {bossAmp,boons,weave,tier,stance,bondLevel,linked,earnNight,goal,march,stalled,bonds,swords} from './night.js';
 import {variant,credit,rank,realms,unitSkill,squad,hasMiracle} from './eternity.js';
 import { byId, chooseMove, stars, mastery, spiritTier, potency } from './techniques.js';
@@ -325,6 +326,10 @@ export const view = {
 };
 
 function emit(type, payload) {
+  if(type==='companionSkill'&&night){
+    const i=unitIds.indexOf(payload.id);
+    if(i>=0&&i<3){night.mark=affinity[i];night.markTime=4}
+  }
   if (!hooks || typeof hooks.onEvent !== "function") return;
   try {
     hooks.onEvent(type, payload);
@@ -677,6 +682,10 @@ function dealToMonster(dmg, source, evt, extra) {
       if (!finisher) v = Math.ceil(v * .7);
     }
   }
+  if(source==='companion'){
+    const who=extra?.ally??unitIds.indexOf(extra?.id);
+    v=Math.round(v*(owns(S,6)?1.4:1)*(weapon(S,who)?1.2:1)*(awakened(S,who)?1.35:1));
+  }
   if(monster.fracture>0)v=Math.round(v*1.3);
   if(monster.data.isBoss)v=Math.round(v*bossAmp(S));
   if(evt==='harmony')monster.data.link=extra.link;
@@ -899,6 +908,7 @@ function spawnMonster() {
   formation(S);
   night.deck=deck(S);
   night.link=linked(S);
+  if(lineup(S)[0]%3===2||owns(S,10))addBarrier(.12);
   const data = weave(S,monsterFor(S.floor, idx));
   muster(data,idx);
 
@@ -1329,7 +1339,7 @@ function pulse(id,factor,count=1,source="skill"){
 function runBuild(dt){
   const b=build(S);
   if(!b.harvester)followers.shades=0;
-  if(!b.lich&&!b.deathlord)followers.bones=0;
+  if(!b.lich&&!b.deathlord&&!(night.army>0))followers.bones=0;
   if(b.chronos&&(followers.time-=dt)<=0){
     followers.time=6;
     monster.freeze=Math.max(2,monster.freeze);
@@ -1517,6 +1527,7 @@ function enemyId(){
   return other!=null&&monster.enraged&&!monster.lockFirst?chapters[other].id:monster?.data.id;
 }
 function bossArt() {
+  if(monster.data.secret)return ultimates[monster.data.land][0];
   const moves = arts[enemyId()];
   return moves?.[monster.enraged ? 1 : 0];
 }
@@ -1526,11 +1537,12 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
+    land:monster?.data.land,secret:monster?.data.secret,
     zone:chapter(S?.floor||1).i,ranks,eventId,thief:monster?.data.thief||0,awake,casting,spiritJob,
     bones:followers?.bones||0,shades:followers?.shades||0,freeze:active?monster.freeze:0,poison:active?monster.poison:0,
     chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
-    wild:monster?.data.wild,enemy:enemyId(),twin:monster?.data.twin, move: active && monster.data.isBoss ? (monster.lockFirst ? arts[monster.data.id][0] : bossArt()) : "",
+    wild:monster?.data.wild,enemy:enemyId(),twin:monster?.data.twin, move: active && monster.data.isBoss ? (monster.lockFirst&&!monster.data.secret ? arts[monster.data.id][0] : bossArt()) : "",
     active, attempted, sparks, blaze, warcry: buffLeft("warcry"),
     exposed: active && monster.data.isBoss && swing % 3 === 2,
     ready: active && !attempted && monTimer <= GUARD_WINDOW,
@@ -1571,6 +1583,28 @@ export function counter(style) {
   }
 }
 
+function sovereignStrike(m,base,second){
+  const scale=second?1.25:1;
+  const pulse=(n,mult)=>{
+    monster.pulses=n;monster.delay=.32;monster.burn=Math.ceil(base*mult*scale);
+  };
+  const restore=f=>{monster.hpNow=Math.min(monster.maxHp,monster.hpNow+Math.ceil(monster.maxHp*f*scale))};
+  switch(m.land){
+    case 0:monster.minions=second?6:4;break;
+    case 1:heroShieldHp=Math.floor(heroShieldHp*.4);pulse(4,.28);break;
+    case 2:night.casts=night.casts.map(v=>Math.max(0,v)+1.6*scale);break;
+    case 3:restore(.025);monster.minions=2;break;
+    case 4:restore(.045);S.spirit=Math.max(0,S.spirit-20);break;
+    case 5:monster.minions=3;return 1.65*scale;
+    case 6:pulse(5,.32);break;
+    case 7:heroShieldHp=0;pulse(3,.38);break;
+    case 8:night.markTime=0;S.spirit=Math.max(0,S.spirit-45);return 1.45*scale;
+    case 9:restore(.04);night.aides=night.aides.map(v=>Math.max(0,v)+2);break;
+    case 10:heroShieldHp=0;return 2.05*scale;
+    case 11:monster.minions=2;pulse(4,.31);break;
+  }
+  return scale;
+}
 function monsterAttack() {
   const special = monster.data.isBoss && swing % 3 === 2;
   swing++;
@@ -1588,7 +1622,8 @@ function monsterAttack() {
     const second = monster.enraged && !monster.lockFirst;
     const id=enemyId();
     monster.lockFirst = false;
-    if (!second && ['treant','boneLord','vampire'].includes(id)) {
+    if(m.secret)factor=sovereignStrike(m,base,second);
+    else if (!second && ['treant','boneLord','vampire'].includes(id)) {
       monster.minions = 3;
     } else if (['boneLord','treant','vampire'].includes(id)) {
       const heal = Math.min(monster.maxHp - monster.hpNow, base * 2, Math.ceil(monster.maxHp * .035));
@@ -1601,7 +1636,7 @@ function monsterAttack() {
     } else {
       factor = second ? 1.85 : 1.4;
     }
-    emit("bossArt", { id, move:arts[id][Number(second)], second });
+    emit("bossArt", { id, move:m.secret?ultimates[m.land][0]:arts[id][Number(second)], second });
   }
   receiveStrike(Math.ceil(base * factor), mods, m);
 }
@@ -1904,9 +1939,52 @@ function bookStrike(name,kind,color,base,extra){
     case '崩解':monster.fracture=4;break;
     case '追击':for(let j=1;j<=2;j++)monster.echoes.push({id:'bolt',area:false,amount:Math.ceil(h.atk*base*.45),source:'skill',delay:.14*j});break;
   }
-  const ally=extra.ally!=null;
+  const ally=extra.ally!=null,team=lineup(S),sync=synergy(team);
+  const x=spells[ally?extra.ally+21:extra.scroll];
+  let area=kind==='穿透'||kind==='灼烧'||sync===4;
+  if(sync===0&&monster.freeze>0)mult*=1.5;
+  if(sync===3&&monster.data.isBoss)mult*=1.4;
+  if(!ally){
+    if(team[0]%3===0)mult*=1.2;
+    if(owns(S,1)&&x.slot===0)mult*=1.3;
+    if(evo(S,x.i)===1)mult*=1.45;
+    if(team.includes(x.i-21))mult*=1.35;
+    if(sync===1||owns(S,4))healHero(Math.ceil(h.maxHp*(sync===1?.08:.04)),mods);
+    if(sync===5)gain(20);
+    if(x.i>=105){
+      mult*=2;area=true;
+      switch(x.i){
+        case 105:night.army=5;followers.bones=6;monster.minions=0;break;
+        case 106:monster.freeze=3;break;
+        case 107:for(let j=1;j<=5;j++)monster.echoes.push({id:'bolt',amount:h.atk,source:'skill',delay:.09*j});break;
+        case 108:addBarrier(.25);gain(50);break;
+        case 109:monster.freeze=4;monTimer=BALANCE.MONSTER_ATTACK_INTERVAL;break;
+        case 110:monster.fracture=7;mult*=1.5;break;
+      }
+    }
+  }
+  // The last cast leaves an element for four seconds. Consuming it does not
+  // recursively roll more reactions from delayed hits.
+  const reaction=night.markTime>0?pairing(night.mark,x.element):-1;
+  night.mark=x.element;night.markTime=reaction<0?4:0;
+  if(reaction>=0){
+    S.atlas.mixes[reaction]++;
+    name=reactions[reaction][1];mult*=owns(S,9)?2.4:1.6;
+    area||=[0,6,8,10].includes(reaction);
+    switch(reaction){
+      case 1:for(const delay of [.12,.24])monster.echoes.push({id:'bolt',amount:h.atk*1.3,source:'skill',delay});break;
+      case 2:case 10:monster.fracture=4;break;
+      case 3:case 6:applyBurn(h.atk*1.6,4,mods);break;
+      case 4:gain(35);break;
+      case 5:healHero(Math.ceil(h.maxHp*.14),mods);break;
+      case 7:monster.freeze=Math.max(2,monster.freeze);break;
+      case 8:monster.minions=0;break;
+      case 9:addBarrier(.22);break;
+      case 11:night.casts=night.casts.map(n=>n-2);break;
+    }
+  }
   dealToMonster(Math.ceil(h.atk*mult),ally?'companion':'skill',ally?'assist':'grimoire',
-    {...extra,unit:{spell:name,color},area:kind==='穿透'||kind==='灼烧'});
+    {...extra,reaction,unit:{spell:name,color},area});
 }
 export function spellState(){
   return night?.casts.map((cd,i)=>({id:night.deck[i]??-1,cd:Math.max(0,Math.ceil(cd))}))||[];
@@ -1949,7 +2027,7 @@ function callNight(dt){
   for(let slot=0;slot<3;slot++){
     const x=spells[n.deck[slot]];
     if(x&&n.casts[slot]<=0){
-      n.casts[slot]=[5,7,10][slot];n.gap=.24;b.casts[x.i]++;
+      n.casts[slot]=cooldown(S,x);n.gap=.24;b.casts[x.i]++;
       bookStrike(x.name,x.kind,x.tone,[2.4,1.65,1.1][slot]+grade(b.pages[x.i])*.34,{scroll:x.i});
       return;
     }
@@ -1989,7 +2067,7 @@ function callLegion(dt){
 }
 
 export function init(state, h) {
-  night={blade:2.15,link:-1,storm:1.25,deck:[],casts:[.75,1.78,3.1],aides:[.55,1.6,2.65],gap:0};
+  night={caravan:0,markTime:0,blade:2.15,link:-1,storm:1.25,deck:[],casts:[.75,1.78,3.1],aides:[.55,1.6,2.65],gap:0};
   hostTimers={pets:{left:1.1,turn:0},souls:{left:2.3,turn:0}};
   resetSkills();
   clearFollowers();
@@ -2072,6 +2150,10 @@ export function update(dt) {
 
   if(S.eternal){
     const e=S.eternal, prior=rank(e);
+    night.markTime-=dt;
+    if(night.army>0)night.army-=dt;
+    night.caravan+=dt;
+    if(night.caravan>=1){dispatch(S,night.caravan,p=>emit('learned',p));night.caravan=0}
     e.time+=dt;
     if(rank(e)>prior){
       if(S.hero.hpNow>0)computeDerived(S);
