@@ -274,9 +274,9 @@ function objectives(s,save){
   root.refresh=refresh;refresh();return root;
 }
 
-export function mountEternal(stage,{state:s,pilot},openModal){
-  const rail=stage.querySelector('.pilot-rail');
-  const frame=stage.querySelector('.stage-frame');
+export function mountEternal(battlefield,{state:s,pilot},openModal){
+  const rail=battlefield.querySelector('.pilot-rail');
+  const frame=battlefield.querySelector('.stage-frame');
   function save(){saveGame(s);sfx.click()}
   function display(first){
     const root=el('div','eternal'),nav=el('nav','et-nav');

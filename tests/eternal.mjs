@@ -3,6 +3,7 @@ import {newGame,sanitizeState,computeDerived,grantOffline,performPrestige,export
 import {monsterFor,depth} from '../js/data.js';
 import {fresh,rank,census,power,volume,variant,credit,track,stage,squad,nextFloor,unitSkill,unlocked} from '../js/eternity.js';
 import {expedition,snapshot} from '../js/pilot.js';
+import {mountEternal} from '../js/eternal-ui.js';
 import * as combat from '../js/combat.js';
 
 const oldRandom=Math.random;
@@ -47,6 +48,33 @@ try{
     assert.equal(e.souls[z],10);
   }
   assert.equal(e.souls[7],10);
+
+  // Exercise the mounted battle HUD. The first soul notification runs
+  // after the kill, independently of opening the collection gallery.
+  const element=()=>({
+    children:[],dataset:{},style:{setProperty(){}},setAttribute(){},
+    append(...items){this.children.push(...items)},
+    replaceChildren(...items){this.children=items},
+  });
+  const frame=element(),battlefield={querySelector:q=>q==='.stage-frame'?frame:element()};
+  globalThis.document={createElement:element,querySelector:element};
+  try{
+    const state=newGame();
+    let recent;
+    const pilot={report:()=>({recent,seconds:0})};
+    const refresh=mountEternal(battlefield,{state,pilot});
+    state.floor=5;
+    for(const [pieces,form] of [[0,'幼体'],[49,'战将'],[199,'王者'],[999,'神临']]){
+      state.eternal.souls[0]=pieces;
+      credit(state,monsterFor(5,0),item=>{if(item.key==='souls')recent={...item,at:0}});
+      refresh();
+      const popup=frame.children[0].children[0];
+      assert.equal(popup.children[1].children[0].textContent,'魂契 · '+form);
+    }
+    recent=null;
+    refresh();
+    assert.equal(frame.children[0].children.length,0);
+  }finally{delete globalThis.document}
   assert.equal(census(e).champion,7);
   assert.deepEqual([9,10,50,200,1000].map(stage),[0,1,2,3,4]);
   e.time=86400;e.chief=7;
