@@ -720,7 +720,7 @@ function handleEvent(type, p) {
   if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
   if(type==='plunder')addLog('截获宝袋，获得三件装备！');
   if(type==='transcend'){sfx.transform();addLog(ascensions[p.job].slice(0,2).join(' · '))}
-  if(type==='unleash'){cue('unleash');cue('finish');sfx[p.job]();sfx.awaken()}
+  if(type==='unleash'){cue('unleash');cue('finish')}
   stageEvent(type,p);
   flourish(type,p);
   if(type==="enemyStrike") enemyRush=.25;
@@ -760,7 +760,7 @@ function handleEvent(type, p) {
     case "hit":
     case "crit":
       if (classic) spawnFx(swordSlash, { x: combat.HERO_X, y: combat.GROUND_Y, flip: false, radius: 42 });
-      if (!p.counter) sfx.swing();
+      if (!p.counter && !p.skillId && !p.fatal) sfx.swing();
       break;
 
     case "kill": // 死亡：Boss 爆炸微震 / 小怪烟雾 + 经验之珠
@@ -1013,6 +1013,9 @@ import {myth,protectedItem} from './smithing.js';
 import {mountCrown} from './crown.js';
 import {learn,sets,discover} from './builds.js';
 const actions = {
+  castNow(id) {
+    return crown?.scene === 'battle' && combat.castNow(id);
+  },
   travel(floor){
     if(!Number.isInteger(floor)||floor<1||floor>state.frontier||combat.guardState().casting||combat.view.phase==="heroDead")return false;
     state.floor=floor;state.killsOnFloor=0;state.stayFloor=false;
@@ -1902,10 +1905,9 @@ function tick(now) {
       if(hit.ultimate){
         cue('signature');
         cue('art-'+hit.job);
-        sfx[hit.job]();
       }
     }
-    if(hit.finisher){cue("finish");if(!hit.ultimate)sfx.finish()}
+    if(hit.finisher)cue("finish");
     else if(hit.crit && !hit.party)cue("crit");
   });
   updateFx(dt);

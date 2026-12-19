@@ -154,11 +154,8 @@ button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px soli
 #guard small{color:#cec2ba}
 .track{background:linear-gradient(90deg,#372d35,#594346);box-shadow:0 0 0 1px #91734e,inset 0 2px 3px #000b;height:11px}
 .track i{background:repeating-linear-gradient(115deg,#ffdb82 0 7px,#e19339 7px 11px)}
-.hud-skill{background:radial-gradient(#643e2a,#160f14);box-shadow:var(--inlay);border-color:#e1af66}
-.hud-skill .hud-skill-ico{width:75%;height:75%;inset:5% auto auto 12.5%}
 .hud-dps,.badge,.hud-plate,.hud-bubble{background:linear-gradient(110deg,#140e10e8,#100c14cb);border-color:#a58052}
 .hud-mon-name{color:#ffe6be}
-.hud-skill.locked{filter:grayscale(.85) brightness(.82)}
 .modal-overlay{background:#040307cd;backdrop-filter:blur(6px)}
 .modal-box{padding:20px;background:linear-gradient(135deg,#28222a,#110f16 75%);border:1px solid #b18550}
 .modal-box:has(.intro){width:min(890px,94vw);background:#100d12;border-color:#d09d5c}

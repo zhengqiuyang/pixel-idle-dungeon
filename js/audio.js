@@ -1,16 +1,17 @@
+import { samples } from './samples.js';
 import { score } from './score.js';
 const schedule = score();
 let restBeat=0,restTime=0,duckUntil=0;
 export function quietMusic(scene){
   if(!ctx||muted||!levels.music||ctx.state!=='running'||document.hidden||ctx.currentTime<duckUntil)return;
-  const city=scene==='city',beat=city?.356:.49;
+  const city=scene==='city',beat=city ? .356:.49;
   if(restTime<ctx.currentTime)restTime=ctx.currentTime+.01;
   const chords=city?[[50,57,65,69,76],[46,53,62,65,72],[41,48,57,64,69],[48,55,60,67,74]]:[[38,45,53,60,64],[34,41,50,57,65],[31,38,46,53,62],[33,40,49,52,64]];
   while(restTime<ctx.currentTime+.1){
     const j=restBeat%8,bar=chords[(restBeat>>3)%4];
     const note=(m,life,amp,type='sine',attack=.012)=>{
       const hz=440*2**((m-69)/12);
-      voice(buses.get('music'),restTime,life,amp,hz,hz,type,attack);
+      musicNote(restTime,life,amp,hz,hz,type,attack);
     };
     if(!j){
       note(bar[0]-12,beat*11,.23,'triangle',.27);
@@ -27,15 +28,27 @@ export function quietMusic(scene){
 export function updateMusic(state){
   if(ctx&&ctx.currentTime<duckUntil)return;
   if(!ctx || muted || !levels.music || ctx.state!=='running' || document.hidden)return;
-  schedule(ctx.currentTime,state,(...args)=>voice(buses.get('music'),...args));
+  schedule(ctx.currentTime,state,musicNote);
 }
 
-// Web Audio: four independent buses, short room reflections, shared dynamics.
+// Independent player, party, reward and score buses, then one output limiter.
 const storageKey = 'ember-abyss-mix-v1';
 const levels = { battle: 80, party: 58, rewards: 60, music: 42 };
 const buses = new Map();
 const last = new Map();
-let ctx, master, buffer, muted = false;
+let ctx, master, bank, muted = false;
+const trims = new Map();
+// Fetch during the title screen. Only the first user gesture opens a live output.
+if (typeof window !== 'undefined') {
+  fetch(new URL('../assets/audio/ember.mp3',import.meta.url))
+    .then(res=>{
+      if(!res.ok)throw Error(res.status);
+      return res.arrayBuffer();
+    })
+    .then(bytes=>new OfflineAudioContext(1,1,44100).decodeAudioData(bytes))
+    .then(data=>{bank=data})
+    .catch(()=>{}); // The small procedural kit also works offline.
+}
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   for (const id of Object.keys(levels)) {
@@ -53,7 +66,7 @@ export function setVolume(id, value) {
 export function isMuted() { return muted; }
 export function setMuted(value) {
   muted = Boolean(value);
-  if (master) master.gain.setTargetAtTime(muted ? 0 : .68,ctx.currentTime,.008);
+  if (master) master.gain.setTargetAtTime(muted ? 0 : .72,ctx.currentTime,.008);
 }
 
 export function initAudio() {
@@ -61,164 +74,217 @@ export function initAudio() {
     if (!ctx) {
       ctx = new AudioContext({latencyHint:'interactive'});
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : .68;
+      master.gain.value = muted ? 0 : .72;
       master.connect(ctx.destination);
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -14;
-      limiter.knee.value = 9;
+      limiter.threshold.value = -7;
+      limiter.knee.value = 6;
       limiter.ratio.value = 8;
-      limiter.attack.value = .003;
+      limiter.attack.value = .001;
       limiter.release.value = .19;
       limiter.connect(master);
       for (const [id,value] of Object.entries(levels)) {
         const bus = ctx.createGain();
         bus.gain.value = value/100;
         buses.set(id,bus);
-        bus.connect(limiter);
-        if (id === 'rewards' || id === 'music') continue;
-        const echo=ctx.createDelay();
-        echo.delayTime.value=id==='party' ? .116:.073;
-        const wet=ctx.createGain();
-        wet.gain.value=.13;
-        bus.connect(echo).connect(wet).connect(limiter);
+        const trim=ctx.createGain();
+        trims.set(id,trim);
+        bus.connect(trim);
+        if(id==='battle'){
+          const hits=ctx.createDynamicsCompressor();
+          hits.threshold.value=-11;
+          hits.knee.value=7;
+          hits.attack.value=.002;
+          hits.release.value=.11;
+          hits.ratio.value=3;
+          trim.connect(hits).connect(limiter);
+        }else trim.connect(limiter);
       }
-      buffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
-      const samples=buffer.getChannelData(0);
-      for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
     }
-    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
   } catch { /* Audio support is optional. */ }
 }
 
-// A single envelope per partial. Stop all sources, including filtered noise.
+// Sustained backing notes and a small fallback when samples are unavailable.
 function voice(bus,t,duration,level,from,to,type,attack=.005){
-  const noise=type.endsWith('pass');
-  const src=noise?ctx.createBufferSource():ctx.createOscillator();
-  const tone=noise?ctx.createBiquadFilter():src;
-  if(noise){
-    src.buffer=buffer;
-    src.connect(tone);
-  }
-  tone.type=type;
-  tone.frequency.setValueAtTime(from,t);
-  tone.frequency.exponentialRampToValueAtTime(to,t+duration);
+  const src=ctx.createOscillator();
+  src.type=type;
+  src.frequency.setValueAtTime(from,t);
+  src.frequency.exponentialRampToValueAtTime(to,t+duration);
   const env=ctx.createGain();
   env.gain.setValueAtTime(0,t);
   env.gain.linearRampToValueAtTime(level,t+attack);
   env.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  tone.connect(env).connect(bus);
-  if(noise)src.start(t,Math.random()*(1-duration));
-  else src.start(t);
+  src.connect(env).connect(bus);
+  src.start(t);
   src.stop(t+duration+.01);
 }
 
-function kit(id,now){
-  const bus=buses.get(id);
-  const pitch=.95+Math.random()*.1;
-  const play=(delay,...args)=>voice(bus,now+delay,...args);
-  return {
-    impact(delay=0,weight=1){
-      play(delay,.24,.46*weight,165*pitch,48,'sine');
-      play(delay,.145,.44*weight,1900*pitch,180,'lowpass');
-    },
-    wind(delay=0,weight=1){
-      play(delay,.185,.48*weight,580,5200*pitch,'bandpass',.052);
-    },
-    ring(f,level,delay=0){
-      for(const [ratio,gain,life] of [[1,1,.53],[1.52,.42,.34],[2.71,.18,.18]]){
-        play(delay,life,level*gain,f*ratio*1.01,f*ratio,'sine');
-      }
-    },
-    chord(notes,interval,level,delay=0){
-      notes.forEach((f,i)=>play(delay+i*interval,.62,level,f*.985,f,'triangle',.016));
-    },
-    play,pitch
-  };
+// Shuffle the takes and avoid repeating the last take across bag boundaries.
+const bags=new Map();
+function take(name,n){
+  if(n===1)return 0;
+  if(!bags.has(name))bags.set(name,{pool:[]});
+  const bag=bags.get(name);
+  if(!bag.pool.length){
+    bag.pool=Array.from({length:n},(_,i)=>i);
+    for(let i=n-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [bag.pool[i],bag.pool[j]]=[bag.pool[j],bag.pool[i]];
+    }
+    if(bag.pool[n-1]===bag.last)[bag.pool[0],bag.pool[n-1]]=[bag.pool[n-1],bag.pool[0]];
+  }
+  return bag.last=bag.pool.pop();
 }
 
-// Each cue owns its cooldown. Repeated UI events and simultaneous loot do not stack.
-// Hammer: short metal transients above an anvil's low, slowly decaying partials.
-const cues={
-  hammer:['rewards',.15,k=>{
-    k.impact(.04,.91);k.play(.042,.11,.49,5900,2800,'highpass');
-    [673,1068,1785,2688,4023].forEach((f,i)=>k.play(.044,.98-i*.12,.21/(1+i*.54),f*1.02,f,'sine',.002));
-    k.wind(.14,.33);
-  }],
-  inlay:['rewards',.16,k=>{k.ring(1320,.11);k.ring(1760,.12,.077);k.ring(2217,.12,.18)}],
-  gates:['rewards',.4,k=>{k.wind(0,.75);k.chord([147,220,294,349,440],.065,.17);k.ring(880,.13,.31)}],
-  divinity:['rewards',1,k=>{
-    k.wind(0,1.2);k.play(.05,.7,.46,190,36,'triangle');
-    k.impact(.45,1.65);k.chord([147,220,294,440,554,659,880,1109],.089,.2,.45);
-    for(let i=0;i<4;i++)k.ring(440*2**(i/2),.14,1.03+i*.16);
-  }],
-  knight:['battle',.2,k=>{k.chord([294,440,587,880],.06,.18);k.ring(1175,.19)}],
-  reaver:['battle',.2,k=>{k.impact(0,1.6);k.play(.045,.66,.55,560,52,'lowpass');k.impact(.14,.75)}],
-  oracle:['battle',.2,k=>{k.wind(0,1.2);[880,1175,1480,1760].forEach((n,i)=>k.ring(n,.14,i*.051))}],
-  shade:['battle',.2,k=>{for(let i=0;i<4;i++){k.play(i*.055,.115,.5,6100,450,'bandpass');k.ring(660+i*135,.084,i*.055)}}],
-  finish:['battle',.28,k=>{k.impact(.055,1.4);k.ring(588,.29);k.chord([147,220,294,440],.047,.16)}],
-  omen:['battle',.38,k=>{k.play(0,.78,.44,170,41,'triangle',.058);k.wind(0,1.3);k.impact(.13,1.3)}],
-  swing: ['battle',.06,k=>k.wind(0,.92)],
-  hit: ['battle',.07,k=>k.impact(0,1.2)],
-  hurt: ['battle',.14,k=>{k.impact(0,.76);k.play(0,.27,.19,180,65,'triangle')}],
-  parry: ['battle',.16,k=>{k.ring(1175,.24);k.ring(784,.13,.045);k.wind(.055)}],
-  early: ['battle',.25,k=>k.play(0,.16,.19,230,116,'triangle')],
-  shield: ['battle',.3,k=>{k.ring(660,.16);k.ring(988,.13,.09)}],
-  warcry: ['battle',.4,k=>k.chord([110,165,220],.064,.16)],
-  boss: ['battle',1,k=>{k.impact();k.play(0,.85,.42,98,69,'triangle',.09);k.play(.16,.9,.29,147,104,'triangle',.12)}],
-  awaken: ['battle',.8,k=>{k.chord([196,294,392,587,784],.064,.18);k.impact(.24,1.22);k.ring(988,.14,.34)}],
-  kill: ['battle',.18,k=>{k.play(.05,.34,.31,520,80,'lowpass');k.play(.08,.33,.24,115,38,'sine')}],
-  arc: ['party',.17,k=>{k.play(0,.23,.2,1240,260,'sine');k.play(0,.29,.35,4700,320,'bandpass')}],
-  flurry: ['party',.18,k=>{k.wind(0,.78);k.wind(.09,.6);k.ring(1024,.12,.07)}],
-  heal: ['party',.34,k=>k.chord([523,659,784],.072,.12)],
-  respawn: ['battle',.5,k=>k.chord([294,440,587,880],.105,.15)],
-  coin: ['rewards',.15,k=>{k.ring(1046,.111);k.ring(1318,.088,.057)}],
-  transform:['battle',.6,k=>{k.impact(0,1);k.wind(.04,1.3);k.chord([147,220,294,440,587,880,1174],.092,.14);k.wind(.66,1.6);k.impact(.86,1.4)}],
-  epic: ['rewards',.35,k=>{k.wind(0,.7);k.chord([554,830,1109,1661],.066,.14)}],
-  legend: ['rewards',.45,k=>{k.impact(.04,1);k.chord([330,494,659,988,1318],.074,.19);k.ring(1568,.15,.39)}],
-  relic: ['rewards',.7,k=>{k.wind(0,1);k.play(0,.75,.38,147,48,'triangle',.08);k.impact(.29,1.3);k.chord([196,294,392,494,587,784,988],.089,.18);k.ring(1175,.2,.66);k.ring(1568,.17,.88)}],
-  drop: ['rewards',.35,k=>k.chord([659,830,988,1318],.064,.13)],
-  levelup: ['rewards',.6,k=>{k.chord([392,494,587,784],.09,.17);k.ring(1175,.09,.27)}],
-  click: ['rewards',.05,k=>{k.play(0,.055,.14,720,380,'sine');k.play(0,.05,.2,3150,900,'lowpass')}],
-  fail: ['rewards',.25,k=>k.chord([247,196],.108,.13)]
-};
-export const sfx=Object.fromEntries(Object.entries(cues).map(([id,[bus,gap,render]])=>[id,()=>{
-  if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
-  const t=ctx.currentTime;
-  if(id==='divinity')duckUntil=t+2.3;
-  else if(t<duckUntil)return;
-  if(t-(last.get(id)??-Infinity)<gap)return;
-  last.set(id,t);
-  render(kit(bus,t));
-}]));
-
-// The same normalized energy drives the on-screen burst and all audio layers.
-// One transient per bus per short window keeps simultaneous procs intelligible.
-export function soundContact({power,party,crit,tick}){
-  const bus=party?'party':'battle';
-  if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
-  if(ctx.currentTime<duckUntil)return;
-  const t=ctx.currentTime, key='contact-'+bus;
-  const prev=last.get(key);
-  if(prev && t-prev.t<(party ? .065:.034) && power<=prev.power)return;
-  last.set(key,{t,power});
-  const k=kit(bus,t);
-  if(tick){
-    k.play(0,.062,.12,1300,310,'bandpass',.001);
+const voices=new Map();
+const caps={battle:9,party:4,rewards:6,music:14};
+function sample(id,name,t,gain,rate=1,pan=0){
+  const bus=buses.get(id);
+  if(!bank){
+    // Network or codec fallback. Never replay a late sample over a later hit.
+    if(name==='pluck')voice(bus,t,.6,gain*.45,294*rate,294*rate,'sine');
+    else if(id==='battle'||name==='drum'){
+      voice(bus,t,.22,gain*.73,176*rate,52,'sine',.002);
+      voice(bus,t,.12,gain*.25,name==='swing'?490:740,158,'triangle');
+    }else voice(bus,t,.14,gain*.45,770*rate,520*rate,'triangle');
     return;
   }
-  const f=power, pitch=k.pitch*(1.16-.34*f);
-  // Fast crack and midrange punch remain audible on small speakers.
-  k.play(0,.067,.48+.54*f,5200*pitch,720,'lowpass',.001);
-  k.play(0,.135,.27+.39*f,385*pitch,93,'triangle',.0015);
-  k.play(.004,.18+.19*f,.25+.63*f,167*pitch,51,'sine',.003);
-  k.play(.013,.14+.16*f,.25+.42*f,2300,170,'bandpass',.009);
-  if(f>.55){
-    k.play(.038,.39,.38*f,93,38,'sine',.018);
-    k.play(.04,.39,.58*f,1050,110,'lowpass',.013);
-    for(let i=0;i<4;i++){
-      const delay=.02+.024*i;
-      k.play(delay,.06+.022*i,.18*f,(3400-i*450)*pitch,800,'bandpass',.001);
+  const [offset,duration,n]=samples[name];
+  const start=offset+(duration+.052)*take(name,n);
+  if(!voices.has(id))voices.set(id,new Set());
+  const live=voices.get(id);
+  if(live.size>=caps[id]){
+    let tail;
+    for(const v of live){
+      if(!tail||v.gain*(v.end-t)<tail.gain*(tail.end-t))tail=v;
     }
+    live.delete(tail);
+    tail.env.gain.setTargetAtTime(0,ctx.currentTime,.004);
+    tail.src.stop(ctx.currentTime+.02);
   }
-  if(crit || f>.7)k.ring((crit?1240:825)*pitch,.12*f,.006);
+  const src=ctx.createBufferSource(),env=ctx.createGain();
+  src.buffer=bank;
+  src.playbackRate.value=rate;
+  env.gain.value=gain;
+  src.connect(env);
+  if(pan&&ctx.createStereoPanner){
+    const stage=ctx.createStereoPanner();
+    stage.pan.value=pan;
+    env.connect(stage).connect(bus);
+  }else env.connect(bus);
+  const v={src,env,gain,end:t+duration/rate};
+  live.add(v);
+  src.onended=()=>live.delete(v);
+  src.start(t,start,duration);
+}
+
+function musicNote(t,life,amp,from,to,type,attack=.005){
+  if(type==='highpass')return;
+  if(type==='bandpass'||from!==to){
+    sample('music','drum',t,.51*amp,type==='bandpass'?1.62:.93);
+  }else if(attack<.06&&from>=145){
+    sample('music','pluck',t,amp*1.46,from/293.665,from>=500 ? .21:-.21);
+  }else{
+    voice(buses.get('music'),t,life,.74*amp,from,to,type,attack);
+  }
+}
+
+// Duck independent trims so changing a slider never fights an envelope.
+function spotlight(t,strong=false){
+  const until=t+(strong ? .23:.075);
+  if(until<(last.get('release')||0))return;
+  for(const id of ['music','party','rewards']){
+    const g=trims.get(id).gain;
+    const floor=id==='party'?.36:id==='music'?.62:.68;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(strong?floor*.69:floor,t,.007);
+    g.setTargetAtTime(1,until,.097);
+  }
+  last.set('release',until);
+}
+
+function available(bus){
+  return ctx&&!muted&&levels[bus]&&!document.hidden&&ctx.state!=='closed';
+}
+function allow(key,t,gap){
+  if(t-(last.get(key)??-Infinity)<gap)return false;
+  last.set(key,t);
+  return true;
+}
+const signatures={knight:'dawn',reaver:'inferno',oracle:'glacier',shade:'phantom'};
+// Bus, retrigger interval, sample, gain, rate, delay. Keep secondary cues
+// out of the first transient even when three auto skills fire on one tick.
+const cues={
+  swing:['battle',.12,'swing',.23],
+  hit:['battle',.1,'knight',.72],
+  hurt:['battle',.2,'hurt',.36,.9],
+  parry:['battle',.16,'parry',.84],
+  early:['battle',.25,'click',.42,.54],
+  shield:['battle',.3,'shield',.52,1,.012],
+  warcry:['battle',.4,'warcry',.59],
+  boss:['battle',1,'omen',.69,.79],
+  omen:['battle',.5,'omen',.58],
+  awaken:['battle',.8,'dawn',.67,1.12],
+  kill:['battle',.24,'hurt',.28,.72,.091],
+  respawn:['battle',.5,'shield',.52,.85],
+  transform:['battle',.6,'gate',.72,1.25],
+  arc:['party',.2,'arc',.44],
+  flurry:['party',.2,'flurry',.51],
+  heal:['party',.42,'gem',.32,.87],
+  hammer:['rewards',.15,'hammer',.79],
+  inlay:['rewards',.16,'gem',.49],
+  gates:['rewards',.4,'gate',.65],
+  divinity:['rewards',1,'dawn',.87,.79],
+  coin:['rewards',.33,'coin',.32,1,.13],
+  epic:['rewards',.35,'gem',.48,.92],
+  legend:['rewards',.45,'hammer',.56,.83],
+  relic:['rewards',.7,'dawn',.63,.89],
+  drop:['rewards',.35,'coin',.45,.91],
+  levelup:['rewards',.6,'gem',.51,1.1],
+  click:['rewards',.06,'click',.41],
+  fail:['rewards',.25,'hurt',.44,.65]
+};
+for(const [job,name] of Object.entries(signatures))cues[job]=['battle',.2,name,.74];
+const motifs={gates:[146.83,220,293.66],divinity:[147,220,294,440,587,880,1175],
+  legend:[220,330,440],relic:[294,440,587,880],levelup:[392,494,587,784],respawn:[294,440,587]};
+export const sfx=Object.fromEntries(Object.entries(cues).map(([id,[bus,gap,name,gain,rate=1,offset=0]])=>[id,()=>{
+  if(!available(bus))return;
+  const t=ctx.currentTime;
+  if(t<duckUntil||!allow(id,t,gap))return;
+  let delay=offset;
+  if(id==='divinity')duckUntil=t+2.3;
+  if(id==='warcry'&&t-last.get('shield')<.07)delay=.32;
+  if(id==='shield'&&t-last.get('warcry')<.07)delay=.25;
+  if(id==='parry'||id==='transform')spotlight(t,true);
+  const pan=bus==='party'?-.32:id==='swing'?-.18:id==='omen'?.31:0;
+  sample(bus,name,t+delay,gain,rate*(.963+Math.random()*.074),pan);
+  motifs[id]?.forEach((hz,i)=>sample(bus,'pluck',t+.09+i*.103,id==='divinity'?.39:.24,hz/293.665));
+}]));
+
+// Use the same contact clock and power curve as damage text. One main
+// transient per impact, even on an ultimate that also completes a combo.
+export function soundContact({power,party,crit,tick,job,skillId,ultimate,finisher,direct,nova}){
+  const bus=party?'party':'battle';
+  if(!available(bus)||ctx.currentTime<duckUntil)return;
+  const t=ctx.currentTime,variation=.94+.12*Math.random();
+  if(party&&finisher){
+    sample(bus,'critical',t,.57,variation,.21);
+    return;
+  }
+  if(party||tick||(!direct&&!nova&&!finisher)){
+    if(!allow('detail-'+bus,t,party ? .12:.093))return;
+    sample(bus,'spark',t,tick ? .11:.2+.2*power,variation*(tick?1.37:1),.25);
+    return;
+  }
+  const signature=ultimate||nova,slam=skillId==='crack';
+  const strong=signature||finisher||slam||crit;
+  if(!allow(signature?'signature':slam?'smash':'strike',t,.06))return;
+  spotlight(t,strong);
+  const name=signature?signatures[job]:slam?'crack':finisher?'critical':Object.hasOwn(signatures,job)?job:'knight';
+  const gain=signature||slam ? .97:.47+.42*power;
+  sample(bus,name,t,gain,variation*(1.09-.17*power),.12);
+  if(signature||finisher||crit){
+    sample(bus,signature||finisher?'drum':'critical',t+.009,.38+.27*power,nova ? .71:variation,-.08);
+  }
 }

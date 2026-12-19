@@ -38,7 +38,7 @@
 //   skills [{id, name, cd, cdMax, cdPct, ready, unlocked, tactic}]  3 个主勇者
 //     技能全量常驻（含未解锁：ready=false）；cd=剩余冷却秒、cdMax=本期冷却
 //     （relic/副词条 cdrPct 缩减后）、cdPct=剩余比例（1=刚释放→0=转好）；
-//     tactic={mode:"auto"|"bossOnly"|"belowHp"}，belowHp 另带 threshold(0~1)
+//     tactic={mode:"auto"|"bossOnly"|"belowHp"|"manual"}，belowHp 另带 threshold(0~1)
 //   pendingRelics/pendingEvents：state 对应队列长度
 //   dps {dps, total, peak, cumulative, sources{attack,skill,companion,dot}}  滚动 10 秒
 //     伤害窗口统计（总 DPS=窗口伤害/10；dps 为 total 的别名，供 ui 读取）；
@@ -1152,17 +1152,25 @@ function reviveHero() {
 // ---------------------------------------------------------------------------
 // 主勇者技能（M3）：冷却走表 + skillReady 战术判定 + 效果实现
 // ---------------------------------------------------------------------------
+// The button can override a tactical hold, never a cooldown or a phase lock.
+function canCast(entry) {
+  return phase === "fight" && monster?.hpNow > 0 && !casting &&
+    skillUnlocked(S, entry.id) && !(skillCd[entry.id] > 0) &&
+    (entry.id === "crack" || !(buffLeft(entry.id) > 0));
+}
+
+export function castNow(id) {
+  const entry = HERO_SKILLS.find(skill => skill.id === id);
+  if (!entry || !canCast(entry)) return false;
+  castSkill(entry);
+  return true;
+}
+
 function tryCastSkills() {
   for (const entry of HERO_SKILLS) {
-    if (phase !== "fight") return;   // 前一个技能的结算可能已击杀切阶段
-    const cdLeft = Math.max(0, Number(skillCd[entry.id]) || 0);
-    if (cdLeft > 0) continue;
+    if (!canCast(entry)) continue;
     const hpPct = clamp01((Number(S.hero.hpNow) || 0) / Math.max(1, Number(S.hero.maxHp) || 1));
-    if (!skillReady(entry, cdLeft, S, hpPct, !!monster.data.isBoss)) continue;
-    // 同增益在身时不重复施放（战术 auto 下防无意义空转；冷却不进入）
-    if (entry.id === "shield" && buffLeft("shield") > 0) continue;
-    if (entry.id === "warcry" && buffLeft("warcry") > 0) continue;
-    castSkill(entry);
+    if (skillReady(entry, skillCd[entry.id], S, hpPct, !!monster.data.isBoss)) castSkill(entry);
   }
 }
 
@@ -2046,6 +2054,8 @@ export function getHudState() {
       cdPct: clamp01(cdLeft / cdMax), // 1 = 刚释放（满冷却）→ 0 = 转好
       unlocked,
       ready: unlocked && cdLeft <= 0,
+      castable: canCast(entry),
+      active: entry.id === 'crack' ? (phase === 'fight' ? monDebuff.armorBreakT : 0) : buffLeft(entry.id),
       tactic,
     };
   });

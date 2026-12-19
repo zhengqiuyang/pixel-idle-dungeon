@@ -7,8 +7,7 @@
 //        · 顶部中央：怪物名牌 + 分段像素血条 + 特性标签；
 //        · Boss 战：血条下方红色狂暴倒计时条（剩 ≤5s 进入急促脉冲）；
 //        · Boss 登场：头顶像素对话气泡（narrative.BOSS_LINES，2.5s 淡出）；
-//        · 底部中央：技能快捷栏（HERO_SKILLS，像素字图标 + 冷却遮罩，点击循环
-//          战术 auto→bossOnly→belowHp，写回 state.skills[id].tactic）；
+//        · 技能栏与战术由 skillbar.js 构建。
 //        · 右上角角标：待选遗物 xN（relics.js 风格化宝石图标）+ 奇遇角标骨架；
 //        · 左上角：折叠式实时 DPS 统计条（本里程碑 0 值骨架，M3 填充）。
 //   B. 右侧面板 5 标签：强化（×1/×10/MAX + 技能解锁状态）/ 装备（同部位自动
@@ -53,17 +52,15 @@ import {
   BOSS_ROSTER,
   AFFIXES,
 } from './data.js';
+import { mountSkills, skillArt } from './skillbar.js';
 import { initAudio, setMuted, isMuted, volume, setVolume, sfx } from './audio.js';
 import {
   HERO_SKILLS,
-  HERO_SKILL_MAP,
   COMPANIONS,
   COMPANION_SKILLS,
   BONDS,
   activeBonds,
-  TACTIC_MODES,
   skillUnlocked,
-  skillTactic,
   companionUpgradeCost,
   companionLevelMult,
 } from './skills.js';
@@ -104,7 +101,6 @@ const STAT_LABELS = { atk: '攻击', hp: '生命', def: '防御', crit: '暴击'
 const FILTER_TIER_NAMES = { 1: '普通及以下', 2: '稀有及以下', 3: '史诗及以下' };
 // 副词条展示词汇（data.AFFIXES 的 name；value 一律 0~1 小数 → ×100 百分比显示）
 const AFFIX_NAMES = new Map(AFFIXES.map((a) => [a.key, a.name]));
-const TACTIC_LABELS = { auto: '自动', bossOnly: '仅Boss', belowHp: '残血' };
 const glyphs=['up','job','eq','party','exp','codex','coin','ember','atk','hp','def','crit','aspd','crack','shield','warcry'];
 const slotArt={weapon:'atk',head:'job',armor:'eq',trinket:'crit'};
 function glyph(id,cls=''){
@@ -340,13 +336,6 @@ function memberName(m) {
   return i >= 0 ? String(c.name).slice(i + 1) : String(c.name);
 }
 
-/** 战术值归一为模式字符串（getHudState 可能给字符串或 {mode} 对象） */
-function normTacticMode(t) {
-  if (typeof t === 'string' && t) return t;
-  if (t && typeof t === 'object' && typeof t.mode === 'string') return t.mode;
-  return 'auto';
-}
-
 // ---------------------------------------------------------------------------
 // DOM 构建
 // ---------------------------------------------------------------------------
@@ -425,6 +414,9 @@ function buildShell() {
   }
   const hud = need(frameEl, 'hud', 'div', 'hud');
   buildHud(hud);
+  const dock = need(stage, 'skill-dock', 'div', '');
+  frameEl.after(dock);
+  R.skills = mountSkills(dock, C, {openModal,closeModal,addLog});
 
   const panel = need(mainArea, 'panel', 'aside', 'panel px-frame');
   panel.innerHTML = '';
@@ -525,32 +517,6 @@ function buildHud(hud) {
   R.bubble = el('div', 'hud-bubble hidden');
   R.bubble.id = 'hud-bubble';
   hud.appendChild(R.bubble);
-
-  // 底部中央：技能快捷栏（技能/战术数据来自 skills.js 契约）
-  const skills = el('div', 'hud-skills');
-  skills.id = 'hud-skills';
-  R.skillBtns = {};
-  R.skillCds = {};
-  R.skillCdTxts = {};
-  R.skillTacs = {};
-  for (const entry of HERO_SKILLS) {
-    const btn = el('button', 'hud-skill');
-    btn.type = 'button';
-    btn.dataset.skill = entry.id;
-    btn.title = `${entry.name}（${entry.desc}）`;
-    btn.append(glyph(entry.id,'hud-skill-ico'));
-    const cd = el('span', 'hud-skill-cd');
-    const cdTxt = el('span', 'hud-skill-cdtxt num', '');
-    const tac = el('span', 'hud-skill-tac', '自动');
-    btn.append(cd, cdTxt, tac);
-    skills.appendChild(btn);
-    R.skillBtns[entry.id] = btn;
-    R.skillCds[entry.id] = cd;
-    R.skillCdTxts[entry.id] = cdTxt;
-    R.skillTacs[entry.id] = tac;
-  }
-  hud.appendChild(skills);
-  R.hudSkills = skills;
 
   // 右上角角标：待选遗物 xN / 深渊奇遇 xN
   const badges = el('div', 'hud-badges');
@@ -1018,22 +984,6 @@ function bindEvents() {
     refreshUI();
   });
 
-  // HUD：技能快捷栏 —— 点击循环战术 auto→bossOnly→belowHp，写回 state.skills[id].tactic
-  R.hudSkills.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('.hud-skill') : null;
-    if (!btn) return;
-    initAudio();
-    const id = btn.dataset.skill;
-    if (!HERO_SKILL_MAP[id]) return;
-    if (!skillUnlocked(C.state, id)) {
-      const entry = HERO_SKILL_MAP[id];
-      addLog(`${entry.name}尚未解锁（英雄 Lv.${entry.unlockHeroLevel} 解锁）`);
-      sfx.fail();
-      return;
-    }
-    cycleTactic(id);
-  });
-
   // HUD：DPS 统计条折叠开关
   R.dpsHead.addEventListener('click', () => {
     initAudio();
@@ -1076,36 +1026,15 @@ function bindEvents() {
   if (!docBound) {
     docBound = true;
     document.addEventListener('keydown', (e) => {
-      if (e && (e.key === 'Escape' || e.key === 'Esc')) closeModal();
+      if (e.key === 'Escape' || e.key === 'Esc') closeModal();
+      if (!/^[123]$/.test(e.key) || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.isComposing ||
+          e.target.closest?.('input,textarea,select,[contenteditable]') ||
+          document.body.dataset.scene !== 'battle' || !R.overlay.classList.contains('hidden') ||
+          document.querySelector('.myth-reveal')) return;
+      e.preventDefault();
+      R.skills.shortcut(e.key);
     });
   }
-}
-
-/** 技能战术循环写回（任务书契约：state.skills[id].tactic）。
- *  M2 修复：统一写对象形态 {mode, threshold?} —— 旧实现写字符串，而 loadGame
- *  的 sanitizeSkills 曾只保留对象形态，字符串战术经存读档被静默丢弃，刷新后
- *  回退"自动"。belowHp 切换时沿用当前阈值（skillTactic 已归一化，缺省 0.5）。 */
-function cycleTactic(id) {
-  const s = C.state;
-  if (!s.skills || typeof s.skills !== 'object') s.skills = {};
-  const cur = skillTactic(s, id);
-  const idx = TACTIC_MODES.indexOf(cur.mode);
-  const next = TACTIC_MODES[(idx < 0 ? 0 : idx + 1) % TACTIC_MODES.length];
-  // belowHp 沿用当前阈值（skillTactic 已归一化）；缺省时不写键，
-  // 读取侧 skills.normalizeTactic 回默认 DEFAULT_BELOW_HP=0.5
-  const tactic = { mode: next };
-  if (next === 'belowHp' && Number.isFinite(cur.threshold)) tactic.threshold = cur.threshold;
-  const rec = s.skills[id];
-  if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
-    rec.tactic = tactic; // 细化契约形态：只改战术，解锁位不动
-  } else {
-    // 迁移中间态（数字 0/1）或缺失：升级为细化契约形状
-    s.skills[id] = { unlocked: skillUnlocked(s, id) ? 1 : 0, tactic };
-  }
-  const entry = HERO_SKILL_MAP[id];
-  addLog(`战术调整：${entry ? entry.name : id} → ${TACTIC_LABELS[next] || next}`);
-  sfx.click();
-  updateHud();
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,7 +1093,7 @@ function readHud() {
   const rs = raw.skills;
   const eatSkill = (id, e) => {
     if (!id || !e || typeof e !== 'object') return;
-    sk[id] = { cd: num(e.cd), cdMax: num(e.cdMax), unlocked: e.unlocked, tactic: e.tactic };
+    sk[id] = { cd: num(e.cd), cdMax: num(e.cdMax), unlocked: e.unlocked, active: num(e.active), castable: e.castable, tactic: e.tactic };
   };
   if (Array.isArray(rs)) {
     for (const e of rs) eatSkill(e && e.id, e);
@@ -1255,22 +1184,7 @@ function updateHud() {
     }
   }
 
-  // —— 技能快捷栏（冷却遮罩 + 战术标签） ——
-  for (const entry of HERO_SKILLS) {
-    const btn = R.skillBtns[entry.id];
-    if (!btn) continue;
-    const rec = H.skills[entry.id] || {};
-    const unlocked = rec.unlocked != null ? !!rec.unlocked : skillUnlocked(s, entry.id);
-    const cd = num(rec.cd);
-    const cdMax = num(rec.cdMax) || entry.cd;
-    btn.classList.toggle('locked', !unlocked);
-    btn.classList.toggle('ready', unlocked && cd <= 0);
-    btn.classList.toggle('on-cd', unlocked && cd > 0);
-    R.skillCds[entry.id].style.height = `${cd > 0 ? clampPct(cd / Math.max(0.1, cdMax)) : 0}%`;
-    R.skillCdTxts[entry.id].textContent = cd > 0 ? String(Math.ceil(cd)) : '';
-    const tac = normTacticMode(rec.tactic != null ? rec.tactic : skillTactic(s, entry.id).mode);
-    R.skillTacs[entry.id].textContent = TACTIC_LABELS[tac] || '自动';
-  }
+  R.skills.update(H.skills);
 
   // —— 右上角角标（待选遗物 xN / 深渊奇遇 xN） ——
   const pendingRelics = Array.isArray(s.pendingRelics) ? s.pendingRelics.length : 0;
@@ -1403,7 +1317,7 @@ function renderUpgrades(s) {
     R.skillStatus.innerHTML = '';
     for (const entry of HERO_SKILLS) {
       const row = el('div', 'sk-row');
-      row.append(glyph(entry.id,'skill-art'),el('b','sk-name',entry.name));
+      row.append(skillArt(entry.id),el('b','sk-name',entry.name));
       const meta = el('span', 'sk-meta', entry.desc);
       row.appendChild(meta);
       const unlocked = skillUnlocked(s, entry.id);

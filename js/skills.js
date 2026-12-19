@@ -6,7 +6,7 @@
 // ----------------------------------------------------------------------------
 // 【state.skills 字段契约（对 STATE_V2 skills 字段的细化，全模块按此读写）】
 //   state.skills = {
-//     crack:  { unlocked: 0|1, tactic: "auto"|"bossOnly"|"belowHp" },
+//     crack:  { unlocked: 0|1, tactic: "auto"|"bossOnly"|"belowHp"|"manual" },
 //     shield: { unlocked: 0|1, tactic: ... },
 //     warcry: { unlocked: 0|1, tactic: ... },
 //   }
@@ -53,7 +53,7 @@ export const HERO_SKILLS = [
 export const HERO_SKILL_MAP = Object.fromEntries(HERO_SKILLS.map((s) => [s.id, s]));
 
 // 战术模式与默认值（UI 写回 state.skills[id].tactic 时按此校验）
-export const TACTIC_MODES = ["auto", "bossOnly", "belowHp"];
+export const TACTIC_MODES = ["auto", "bossOnly", "belowHp", "manual"];
 export const DEFAULT_BELOW_HP = 0.5; // belowHp 模式的默认触发阈值（血量 ≤ 50%）
 export const DEFAULT_TACTIC = { mode: "auto" };
 
@@ -132,6 +132,7 @@ export function skillReady(skill, cooldownLeft, state, heroHpPct, isBoss) {
   if (!skillUnlocked(state, skill.id)) return false; // 未解锁不放
 
   const t = skillTactic(state, skill.id);
+  if (t.mode === "manual") return false;
   if (t.mode === "bossOnly") return !!isBoss;
   if (t.mode === "belowHp") {
     const hp = Number(heroHpPct);
@@ -141,7 +142,7 @@ export function skillReady(skill, cooldownLeft, state, heroHpPct, isBoss) {
   return true; // "auto"（未知模式兜底为 auto）
 }
 
-// ---- 战术归一化（内部）：接受 "auto"|"bossOnly"|"belowHp" 或 {mode,threshold} ----
+// ---- 战术归一化（内部）：接受 "auto"|"bossOnly"|"belowHp"|"manual" 或 {mode,threshold} ----
 function normalizeTactic(t, entry) {
   const fallback = entry && entry.tactics ? entry.tactics : DEFAULT_TACTIC;
   const def = normalizeTacticShape(fallback);
