@@ -32,7 +32,7 @@ export function mountGuard(state) {
   };
   button.onclick = strike;
   document.addEventListener("keydown", e => {
-    if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey ||
+    if (document.body.dataset.scene!=="battle" || e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey ||
         e.target.matches("input,textarea,select,[contenteditable]") ||
         !byId("modal-overlay").classList.contains("hidden")) return;
     if (e.target.matches("button:focus-visible") && e.target !== button) return;

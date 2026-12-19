@@ -1,4 +1,6 @@
 // Atlas coordinates use source pixels. Stage coordinates are in 640 × 360 units.
+import {motion} from './motion.js';
+import {cueAge} from './cinema.js';
 import {jobActor,regalia} from './regalia.js';
 import {equipmentForm} from './jobs.js';
 const sheets = {};
@@ -179,6 +181,10 @@ export function royal(c,index,x,y,t,leap=0,flash=0,id=''){
 export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   key=key.split('_')[0].replace(/\d+$/,'');
   const hero=key==='hero';
+  if(hero&&o.job&&o.eq){
+    const current=motion(c,x,y,t,o,parryAge,regalia,equipmentForm(o.eq).tier,cueAge('down'));
+    if(current)return current;
+  }
   if(hero&&o.job&&o.job!=='knight'){
     const at=jobActor(c,x,y,t,o,parryAge);
     if(at)return at;

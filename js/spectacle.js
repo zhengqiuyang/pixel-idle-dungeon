@@ -31,8 +31,8 @@ function shard(c,x,y,w,h,angle){
 }
 
 let drop=null;
-const bursts=[];
-export function resetLoot(){drop=null;bursts.length=0}
+const bursts=[],miracles=[],summons=sheet('summons');
+export function resetLoot(){drop=null;bursts.length=0;miracles.length=0}
 export function showDrop(item,first){
   const tier=item.uniqueId?4:item.rarity;
   sfx[['coin','drop','epic','legend','relic'][tier]]();
@@ -140,7 +140,64 @@ export function retinue(c,s,g,t,x){
   }
   c.restore();
 }
+// Divine effects share one atlas, cropped in 420-unit artwork coordinates.
+function apparition(c,box,x,y,w){
+  if(!summons.naturalWidth)return;
+  const [l,t,r,b]=box,h=w*(b-t)/(r-l),k=summons.naturalWidth/420;
+  c.drawImage(summons,l*k,t*k,(r-l)*k,(b-t)*k,x-w/2,y-h/2,w,h);
+}
+function paintMiracles(c,now,x){
+  while(miracles.length&&now-miracles[0].start>2)miracles.shift();
+  for(const {id,start} of miracles){
+    const u=(now-start)/(id==='chronos'?2:1.26);
+    if(u>1)continue;
+    c.save();
+    c.globalAlpha=Math.min(1,u*9,(1-u)*4)*.92;
+    const f=reduced.matches?.45:u;
+    if(id==='drake'){
+      c.translate(112+205*f,103-30*Math.sin(Math.PI*f));
+      const attack=f>.19;
+      if(attack){
+        const dx=348-205*f,dy=134+30*Math.sin(Math.PI*f);
+        const fire=c.createLinearGradient(75,0,dx,dy);
+        fire.addColorStop(0,'#fffa93');fire.addColorStop(.52,'#ff6311c9');fire.addColorStop(1,'#fc220022');
+        c.fillStyle=fire;c.beginPath();c.moveTo(68,-17);c.lineTo(dx+25,dy-38);c.lineTo(dx-29,dy+51);c.fill();
+        c.fillStyle='#ffbc2a';
+        for(let i=0;i<22;i++){
+          const p=(f*3+i*.419)%1;
+          shard(c,74+(dx-74)*p+28*p*Math.sin(i),dy*p,3,13,-.77);
+        }
+        glow(c,'#ff9314',dx,dy,51);
+      }
+      c.rotate(attack?.5:0);
+      apparition(c,attack?[199,27,420,166]:[0,0,198,169],0,0,attack?202:168);
+    }else if(id==='worldtree'){
+      c.globalAlpha*=.78;
+      apparition(c,[0,176,204,415],x-51,169,183);
+      c.fillStyle='#cfff8b';
+      for(let i=0;i<25;i++)shard(c,x+85*Math.sin(i*45),300-206*((f+i*.618)%1),2,7,0);
+    }else if(id==='chronos'){
+      c.translate(455,144);c.rotate(-.34*f);
+      apparition(c,[205,170,420,407],0,0,142);
+      c.strokeStyle='#ffdfa4';ring(c,0,0,82+6*f);
+    }else{
+      c.translate(446,183);c.rotate(f*1.6);
+      for(let i=0;i<4;i++){
+        c.rotate(tau/8);c.strokeStyle=['#ffda65','#ff5528','#70faff','#da8dff'][i];
+        c.lineWidth=2;ring(c,0,0,118,30+f*52);
+      }
+    }
+    c.restore();
+  }
+}
 export function flourish(type,p){
+  if(type==='divine'){
+    if(miracles.length>=4)miracles.shift();
+    miracles.push({id:p.id,start:clock()});
+    if(p.id==='drake')sfx.omen();
+    if(p.id==='chronos'||p.id==='worldtree')sfx.inlay();
+    return;
+  }
   const id=type==='shatter'?'ice':type==='barrier'?'wall':p.proc;
   if(!id)return;
   if(id==='phoenix')sfx.awaken();
@@ -152,6 +209,7 @@ export function paintProcs(c,g,x){
   const now=clock();
   while(bursts.length&&now-bursts[0].start>.5)bursts.shift();
   c.save();
+  paintMiracles(c,now,x);
   if(g.poison){
     c.fillStyle='#a6ff63';c.font='bold 12px sans-serif';c.fillText('毒 × '+g.poison,480,287);
   }

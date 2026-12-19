@@ -256,14 +256,17 @@ function clampPct(r) {
 }
 
 /** 装备属性一行文案：攻击+2 生命+25 暴击+2.5% 攻速+4% */
+import {myth,gemText,itemStats,protectedItem} from './smithing.js';
+import {itemName,quality as qualityLabel} from './workshop.js';
 function statsText(item) {
-  const st = (item && item.stats) || {};
+  const st=itemStats(item);
   const parts = [];
-  if (st.atk) parts.push(`攻击+${fmt(st.atk)}`);
-  if (st.hp) parts.push(`生命+${fmt(st.hp)}`);
+  if (st.atk) parts.push(`攻击+${fmtPts(st.atk)}`);
+  if (st.hp) parts.push(`生命+${fmtPts(st.hp)}`);
   if (st.def) parts.push(`防御+${fmtPts(st.def)}`);
   if (st.crit) parts.push(`暴击+${fmtPts(st.crit)}%`);
   if (st.aspd) parts.push(`攻速+${fmtPts(st.aspd)}%`);
+  if(item?.socket!=null)parts.push('◇ '+gemText(item.socket));
   return parts.length ? parts.join(' ') : '无加成';
 }
 
@@ -295,6 +298,7 @@ function flavorOf(item) {
 /** 装备名称类：暗金（有风味文案的 unique）加呼吸微光 */
 function itemNameClass(item) {
   const cls = [rarityClass(item && item.rarity)];
+  if(myth(item))return "myth-name";
   if (flavorOf(item)) cls.push('unique-name');
   return cls.join(' ');
 }
@@ -304,7 +308,7 @@ function itemNameClass(item) {
  * 权重把不同量纲折到同一标尺：生命/10 ≈ 同层攻击当量、防御×2、暴击百分点×2。
  */
 function gearScore(item) {
-  const st = (item && item.stats) || {};
+  const st=itemStats(item);
   return num(st.atk) + num(st.hp) / 10 + num(st.def) * 2 + num(st.crit) * 2 + num(st.aspd);
 }
 
@@ -692,7 +696,9 @@ function buildPanel(panel) {
   R.setButton=el('button','btn set-open');
   R.setButton.onclick=()=>openBook('sets');
   R.setStatus=el('div','set-status');
-  paneEq.append(R.setButton,R.setStatus,R.formLink,R.heroStats,R.eqTitle,R.eqGrid,sortBar,R.invList,options);
+  const bench=el('button','btn btn-primary','熔火铁匠铺　·　强化与神铸 ›');
+  bench.onclick=()=>act('workshop');
+  paneEq.append(bench,R.setButton,R.setStatus,R.formLink,R.heroStats,R.eqTitle,R.eqGrid,sortBar,R.invList,options);
   R.paneEq = paneEq;
 
   // —— 面板③ 小队：余烬余额 + 伙伴招募卡 + 羁绊区 ——
@@ -904,9 +910,10 @@ function bindEvents() {
     const uid = btn.dataset.uid;
     const isEquip = btn.dataset.act === 'equip';
     const item=C.state.inventory.find(it=>it.uid===uid);
-    if(!isEquip&&(item?.uniqueId||item?.setId)){
+    if(!isEquip&&item?.locked)return;
+    if(!isEquip&&item&&protectedItem(item)){
       const wrap=el('div','modal-form');
-      wrap.append(el('p','',item.name+' 将从背包移除，图鉴记录保留。'));
+      wrap.append(el('p','',itemName(item)+' 将从背包移除，镶嵌的宝石将返还。'));
       const ok=el('button','btn btn-danger','确认出售 · '+fmtNum(item.value)+' 金币');
       ok.onclick=()=>{act('sellItem',uid);closeModal();refreshUI()};
       wrap.append(ok);openModal('出售珍藏装备',wrap);return;
@@ -1483,7 +1490,7 @@ function renderJobs(s){
   const [title,power,details]=awakenings[id];
   R.jobInfo.append(el('strong','',title+' · '+power),el('div','',details+'。觉醒后普攻增强 65%，持续 7 秒。'));
   Array.from(R.forms.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(R.preview==null?0:shown+1))));
-  R.jobRank.textContent='实装 · '+forms[tier]+'  '+points+' 点。装备值 4 点耀银，10 点神铸。普通至传说每件 1 至 4 点，暗金一件 10 点。';
+  R.jobRank.textContent='实装 · '+forms[tier]+'  '+points+' 点。装备值 4 点耀银，10 点神铸。普通至传说每件 1 至 4 点，暗金和神话每件 10 点。';
 }
 
 function compareGear(item){
@@ -1491,10 +1498,10 @@ function compareGear(item){
   const wrap=el('div','compare-gear');
   for(const [title,it] of [['当前装备',current],['背包装备',item]]){
     const column=el('section','gear-detail');
-    column.dataset.quality=it?.uniqueId?4:rarityOf(it?.rarity);
+    column.dataset.quality=myth(it)?5:it?.uniqueId?4:rarityOf(it?.rarity);
     column.append(el('small','',title),gearIcon(it,glyph(slotArt[item.slot],'gear-emblem')));
     if(it){
-      column.append(el('strong',itemNameClass(it),it.name),el('span','',it.uniqueId?'暗金':RARITY_NAMES[rarityOf(it.rarity)]),
+      column.append(el('strong',itemNameClass(it),itemName(it)),el('span','',qualityLabel(it)),
         el('div','',statsText(it)),el('div','affix-line',affixesText(it)),el('div','flavor',flavorOf(it)));
     }else column.append(el('span','','未装备'));
     wrap.append(column);
@@ -1532,7 +1539,7 @@ function renderEquipment(s) {
   const selTier = Math.max(1, Math.min(3, Number(R.filterSel.value) || 1));
   let junkCount = 0;
   for (const it of inv) {
-    if (!it || !it.uid || it.uniqueId || it.setId) continue;
+    if (!it || !it.uid || protectedItem(it)) continue;
     if (rarityOf(it.rarity) < selTier) junkCount++;
   }
   const junkSig = `${selTier}|${junkCount}|${hasAction('sellJunk') ? 1 : 0}`;
@@ -1583,10 +1590,10 @@ function renderEquipment(s) {
     const it = equipped[slot];
     cell.classList.toggle('vacant',!it);
     cell.prepend(gearIcon(it,glyph(slotArt[slot],'item-art')));
-    if(it)cell.dataset.quality=it.uniqueId?4:rarityOf(it.rarity);
+    if(it)cell.dataset.quality=myth(it)?5:it.uniqueId?4:rarityOf(it.rarity);
     if (it && it.name) {
       const line = el('div', 'eq-item');
-      line.appendChild(el('b', itemNameClass(it), it.name));
+      line.appendChild(el('b', itemNameClass(it), itemName(it)));
       cell.append(line, el('div', 'eq-stats num', statsText(it)));
       const ax = affixesText(it);
       if (ax) cell.appendChild(el('div', 'affix-line', ax));
@@ -1610,7 +1617,7 @@ function renderEquipment(s) {
     return;
   }
   const items=inv.filter(it=>it?.uid&&(!R.slot.value||it.slot===R.slot.value)).reverse();
-  const quality=it=>it.uniqueId?4:rarityOf(it.rarity);
+  const quality=it=>myth(it)?5:it.uniqueId?4:rarityOf(it.rarity);
   if(R.order.value==='quality')items.sort((a,b)=>quality(b)-quality(a));
   if(R.order.value==='value')items.sort((a,b)=>b.value-a.value);
   if(R.slot.value)R.invTitle.textContent='背包 '+items.length+'/'+inv.length;
@@ -1621,8 +1628,8 @@ function renderEquipment(s) {
     const info = el('div', 'inv-info');
     const nameLine = el('div', 'inv-name');
     nameLine.append(
-      el('b', itemNameClass(it), it.name || '未知装备'),
-      el('span', 'inv-slot', `${it.uniqueId?'暗金':RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'}`),
+      el('b', itemNameClass(it), itemName(it)),
+      el('span', 'inv-slot', `${qualityLabel(it)}·${SLOT_NAMES[it.slot] || '?'}`),
     );
     info.append(nameLine, el('div', 'inv-stats num', statsText(it)));
 
@@ -1652,6 +1659,7 @@ function renderEquipment(s) {
     bEq.dataset.act = 'equip';
     bEq.dataset.uid = it.uid;
     const bSell = el('button', 'btn btn-sm', `➤ 出售 ${fmtNum(it.value)}`);
+    if(it.locked){bSell.disabled=true;bSell.textContent='已锁定'}
     bSell.type = 'button';
     bSell.dataset.act = 'sell';
     bSell.dataset.uid = it.uid;
@@ -1671,8 +1679,7 @@ function renderEquipment(s) {
 
 /** 同部位属性对比：返回 [[文案, 是否更强], ...]（数值与已穿戴逐项相减） */
 function compareLine(item, equippedItem) {
-  const a = (item && item.stats) || {};
-  const b = (equippedItem && equippedItem.stats) || {};
+  const a=itemStats(item),b=itemStats(equippedItem);
   const out = [];
   for (const k of Object.keys(STAT_LABELS)) {
     const va = num(a[k]);
@@ -2035,7 +2042,19 @@ function worldMap(s){
   render();return root;
 }
 
-function openModal(title, bodyNode) {
+let restorePane;
+export function openCityPane(key){
+  const [pane,label]=key==='party'?[R.paneParty,'猎魔人酒馆 · 小队']:[R.paneJob,'英灵圣殿 · 职业'];
+  const hidden=pane.classList.contains('hidden');
+  const anchor=document.createComment('city');
+  pane.before(anchor);
+  const wrap=el('div','city-pane');
+  pane.classList.remove('hidden');wrap.append(pane);
+  openModal(label,wrap);
+  restorePane=()=>{anchor.replaceWith(pane);pane.classList.toggle('hidden',hidden);restorePane=null};
+}
+export function openModal(title, bodyNode) {
+  restorePane?.();
   R.mTitle.textContent = title;
   R.mBody.innerHTML = '';
   R.mBody.appendChild(bodyNode);
@@ -2043,7 +2062,8 @@ function openModal(title, bodyNode) {
   R.overlay.classList.remove('hidden');
 }
 
-function closeModal() {
+export function closeModal() {
+  restorePane?.();
   if (!R || !R.overlay) return;
   R.overlay.classList.add('hidden');
   R.mBody.innerHTML = '';
@@ -2363,6 +2383,7 @@ export function showOfflineModal(gains) {
   ];
   const levels = Math.max(0, Math.floor(num(g.levelsGained))); // state.grantOffline 附带，有则展示
   if (levels > 0) rows.push(['提升等级', `+${levels}`, 'xp-text']);
+  if(g.recycledOre)rows.push(['自动分解',fmt(g.recycledOre)+' 精铁','gold-text']);
   const autoSold = Math.max(0, Math.floor(num(g.autoSoldCount)));
   if (autoSold > 0) rows.push(['自动过滤出售', `${fmt(autoSold)} 件 (+${fmt(g.autoSoldGold)} 金币)`, 'gold-text']);
   for (const [k, v, cls] of rows) {
@@ -2385,7 +2406,7 @@ export function showOfflineModal(gains) {
         el(
           'span',
           'offline-item-sub',
-          `${it.uniqueId?'暗金':RARITY_NAMES[rar]}·${SLOT_NAMES[it.slot] || '?'} ${statsText(it)} 售价${fmtNum(it.value)}`,
+          `${qualityLabel(it)}·${SLOT_NAMES[it.slot] || '?'} ${statsText(it)} 售价${fmtNum(it.value)}`,
         ),
       );
       const ax = affixesText(it); // M3：离线掉落弹窗同步展示副词条

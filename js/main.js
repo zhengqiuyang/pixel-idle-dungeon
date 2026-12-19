@@ -48,7 +48,7 @@ import { queueHit, advanceHits, drawHits, recoil, clearHits } from "./impact.js"
 import { showDrop, dropSpeed, drawDrop, retinue, flourish, paintProcs, resetLoot } from "./spectacle.js";
 import { stageEvent, resetStage, pausedFrame, camera, ritual, special, stageHUD } from "./stage.js";
 import { updateMusic, initAudio, setMuted, sfx, soundContact } from "./audio.js";
-import { initUI, refreshUI, addLog, showOfflineModal, showIntroModal } from "./ui.js";
+import { initUI, refreshUI, addLog, showOfflineModal } from "./ui.js";
 import {
   newGame, loadGame, saveGame, exportSaveString, importSaveString,
   computeDerived, grantOffline, replaceStateInPlace, buyUpgrade,
@@ -700,9 +700,18 @@ themedFloor = state.floor;
 const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88a", "#a6ffbe", "#eafff0"];
 
 
-let guardUI;
+let guardUI,crown;
 let enemyRush=0;
 function handleEvent(type, p) {
+  if(type==='drop'&&myth(p.item)){
+    crown?.obtain(p.item,p.first);
+    addLog('神话降临 · '+p.item.name);
+    return;
+  }
+  if(crown&&crown.scene!=='battle'){
+    if(type==='drop')addLog('获得装备 · '+p.item.name);
+    return;
+  }
   battleEvent(type,p);
   if(type==='invasion')addLog(encounters[p.id].join(' · '));
   if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
@@ -969,7 +978,7 @@ function sweepInventoryBelow(tier) {
   for (const it of state.inventory) {
     if (!it) continue;
     const rar = Math.min(3, Math.max(0, Math.floor(Number(it.rarity) || 0)));
-    if (rar < tier && !it.uniqueId && !it.setId) {
+    if (rar < tier && !protectedItem(it)) {
       soldCount += 1;
       soldGold += Math.max(1, Math.floor(Number(it.value) || 0));
     } else {
@@ -993,6 +1002,8 @@ function findUpgrade(id) {
 import { jobs,equipmentForm,forms } from './jobs.js';
 import { drawArts,drawCharge } from './regalia.js';
 
+import {myth,protectedItem} from './smithing.js';
+import {mountCrown} from './crown.js';
 import {learn,sets,discover} from './builds.js';
 const actions = {
   travel(floor){
@@ -1073,10 +1084,13 @@ const actions = {
     return true;
   },
 
+  workshop(){crown.forge('smith')},
   sellItem(uid) {
     const idx = state.inventory.findIndex((it) => it && it.uid === uid);
     if (idx < 0) return false;
+    if(state.inventory[idx].locked)return false;
     const item = state.inventory.splice(idx, 1)[0];
+    if(item.socket!=null)state.forge.stones[item.socket]++;
     state.gold = (Number(state.gold) || 0) + (item.value || 0);
     sfx.coin();
     addLog(`出售 ${item.name} +${item.value} 金币`);
@@ -1456,19 +1470,9 @@ const hooks = { onEvent: handleEvent };
 // ---------------------------------------------------------------------------
 setMuted(!!state.muted);
 initUI({ state, actions });
-if (offlineGains) {
-  try {
-    showOfflineModal(offlineGains);
-  } catch (e) {
-    console.error("main: 离线收益弹窗展示失败", e);
-  }
-} else if (!state.seenIntro && !debugScene) {
-  try {
-    showIntroModal();
-  } catch (e) {
-    console.error("main: 序章弹窗展示失败", e);
-  }
-}
+if(!debugScene)crown=mountCrown(state,actions,()=>{
+  if(offlineGains)showOfflineModal(offlineGains);
+});
 addLog(`欢迎来到余烬深渊！当前第 ${state.floor} 层 · ${floorName(state.floor)}`);
 
 // 调试模式暂停战斗模拟（ combat.init 仍对齐 view，事件静默避免误触发特效/音效）
@@ -1852,8 +1856,9 @@ function tick(now) {
   last = now;
 
   if (!debugScene) {
-    combat.update(dt*dropSpeed(combat.view.phase));
-    updateMusic(combat.guardState());
+    if(crown.scene!=='title')combat.update(dt*dropSpeed(combat.view.phase));
+    if(crown.scene==='battle')updateMusic(combat.guardState());
+    else crown.update(dt);
     guardUI?.update();
     // 怪物生成瞬间（phase 进入 enter）→ 行军视差
     if (combat.view.phase === "enter" && prevPhase !== "enter") triggerScroll();
@@ -1881,6 +1886,7 @@ function tick(now) {
   enemyRush = Math.max(0,enemyRush-dt);
   advanceCues(dt);
   advanceHits(dt,hit=>{
+    if(crown&&crown.scene!=='battle')return;
     soundContact(hit);
     if(hit.job===state.job){
       cue('touch-'+hit.job);
@@ -1906,7 +1912,7 @@ function tick(now) {
     refreshUI();
   }
 
-  render();
+  if(debugScene||crown.scene==='battle')render();
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

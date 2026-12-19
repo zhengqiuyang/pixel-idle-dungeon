@@ -79,8 +79,10 @@ const AFFIX_MAX = 3;
 // ---------------------------------------------------------------------------
 // 新档（v2 完整形状）
 // ---------------------------------------------------------------------------
+import {itemStats,gemMods,cleanForge,craftFields,recycle} from './smithing.js';
 export function newGame() {
   return {
+    forge:cleanForge(),
     gold: 0,
     floor: 1,
     killsOnFloor: 0,
@@ -171,6 +173,7 @@ function sanitizeItem(it) {
       typeof it.uid === "string" && it.uid
         ? it.uid.slice(0, 64)
         : "imp-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e9).toString(36),
+    ...craftFields(it),
     slot: it.slot,
     name: typeof it.name === "string" && it.name ? String(it.name).slice(0, 40) : "未知装备",
     rarity: Math.floor(toNum(it.rarity, 0, 0, 3)),
@@ -399,6 +402,7 @@ export function sanitizeState(raw) {
   s.chronicle = sanitizeChronicle(raw.chronicle);
   s.seenIntro = !!raw.seenIntro;
   s.stats = sanitizeStats(raw.stats);
+  s.forge=cleanForge(raw.forge);
   s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
   s.spirit=toNum(raw.spirit,0,0,100);
   s.autoSpirit=raw.autoSpirit!==false;
@@ -521,18 +525,23 @@ export function computeDerived(state) {
   for (const slot of SLOTS) {
     const it = eq[slot];
     if (!it || !it.stats) continue;
-    atk += Number(it.stats.atk) || 0;
-    maxHp += Number(it.stats.hp) || 0;
-    def += Number(it.stats.def) || 0;
-    critPts += Number(it.stats.crit) || 0;
-    aspdPts += Number(it.stats.aspd) || 0;
+    const stats=itemStats(it);
+    atk += Number(stats.atk) || 0;
+    maxHp += Number(stats.hp) || 0;
+    def += Number(stats.def) || 0;
+    critPts += Number(stats.crit) || 0;
+    aspdPts += Number(stats.aspd) || 0;
   }
 
   // ---- 遗物/天赋词条与奇遇单轮增益乘区（加性小数 → 属性/上限；零词条时等价 v1）----
   const mods = collectStatMods(state);
   const rb = state.runBuffs && typeof state.runBuffs === "object" ? state.runBuffs : {};
   const runAtkPct = Math.max(0, Number(rb.atkPct) || 0);
+  const sockets=gemMods(eq);
+  aspdPts+=(sockets.aspd||0)*100;
   const runAllPct = Math.max(0, Number(rb.allPct) || 0);
+  atk*=1+(sockets.all||0);
+  maxHp*=1+(sockets.all||0);
   const curses = Math.max(0, Math.floor(Number(rb.curses) || 0));
   const curseDefPenalty = Math.min(0.3, curses * 0.05);
 
@@ -660,7 +669,9 @@ export function grantOffline(state, elapsedSec) {
   const drops = [];
   let autoSoldCount = 0;
   let autoSoldGold = 0;
+  const priorOre=state.forge.ore;
   for (const it of rawDrops) {
+    if(recycle(state,it))continue;
     const rar = Math.min(3, Math.max(0, Math.floor(Number(it.rarity) || 0)));
     if ((tier === 1 || tier === 2 || tier === 3) && rar < tier && !it.setId && !it.uniqueId) {
       autoSoldCount += 1;
@@ -687,6 +698,7 @@ export function grantOffline(state, elapsedSec) {
     xp: offlineXp,
     kills,
     items: drops,
+    recycledOre:state.forge.ore-priorOre,
     autoSoldCount,
     autoSoldGold,
     levelsGained: state.hero.level - lvBefore,

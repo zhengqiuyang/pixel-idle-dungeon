@@ -17,7 +17,7 @@ export function describeHit(type,p){
   const accent=p.proc?procColors[p.proc]:p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
     p.id==='vera'||type==='lightning'?'#82bfff':p.id==='kai'||p.kind==='bleed'?'#ff789d':
     type==='reflect'?'#92efaa':tick?'#ff9248':'#ffda92';
-  const title=type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
+  const title=p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
   const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
   return {amount:p.dmg,job:p.job,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};

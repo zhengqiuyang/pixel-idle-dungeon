@@ -1,6 +1,31 @@
 import { score } from './score.js';
 const schedule = score();
+let restBeat=0,restTime=0,duckUntil=0;
+export function quietMusic(scene){
+  if(!ctx||muted||!levels.music||ctx.state!=='running'||document.hidden||ctx.currentTime<duckUntil)return;
+  const city=scene==='city',beat=city?.356:.49;
+  if(restTime<ctx.currentTime)restTime=ctx.currentTime+.01;
+  const chords=city?[[50,57,65,69,76],[46,53,62,65,72],[41,48,57,64,69],[48,55,60,67,74]]:[[38,45,53,60,64],[34,41,50,57,65],[31,38,46,53,62],[33,40,49,52,64]];
+  while(restTime<ctx.currentTime+.1){
+    const j=restBeat%8,bar=chords[(restBeat>>3)%4];
+    const note=(m,life,amp,type='sine',attack=.012)=>{
+      const hz=440*2**((m-69)/12);
+      voice(buses.get('music'),restTime,life,amp,hz,hz,type,attack);
+    };
+    if(!j){
+      note(bar[0]-12,beat*11,.23,'triangle',.27);
+      for(const n of bar.slice(1))note(n,beat*12,.105,'sine',.48);
+    }
+    if(city||j%2===0){
+      const n=bar[[0,2,1,3,4,3,2,1][j]];
+      note(n,1.8,.121,'triangle');note(n+12,.86,.063);
+      if(city&&j===4)note(n+19,1.7,.047);
+    }
+    restBeat++;restTime+=beat;
+  }
+}
 export function updateMusic(state){
+  if(ctx&&ctx.currentTime<duckUntil)return;
   if(!ctx || muted || !levels.music || ctx.state!=='running' || document.hidden)return;
   schedule(ctx.currentTime,state,(...args)=>voice(buses.get('music'),...args));
 }
@@ -112,7 +137,20 @@ function kit(id,now){
 }
 
 // Each cue owns its cooldown. Repeated UI events and simultaneous loot do not stack.
+// Hammer: short metal transients above an anvil's low, slowly decaying partials.
 const cues={
+  hammer:['rewards',.15,k=>{
+    k.impact(.04,.91);k.play(.042,.11,.49,5900,2800,'highpass');
+    [673,1068,1785,2688,4023].forEach((f,i)=>k.play(.044,.98-i*.12,.21/(1+i*.54),f*1.02,f,'sine',.002));
+    k.wind(.14,.33);
+  }],
+  inlay:['rewards',.16,k=>{k.ring(1320,.11);k.ring(1760,.12,.077);k.ring(2217,.12,.18)}],
+  gates:['rewards',.4,k=>{k.wind(0,.75);k.chord([147,220,294,349,440],.065,.17);k.ring(880,.13,.31)}],
+  divinity:['rewards',1,k=>{
+    k.wind(0,1.2);k.play(.05,.7,.46,190,36,'triangle');
+    k.impact(.45,1.65);k.chord([147,220,294,440,554,659,880,1109],.089,.2,.45);
+    for(let i=0;i<4;i++)k.ring(440*2**(i/2),.14,1.03+i*.16);
+  }],
   knight:['battle',.2,k=>{k.chord([294,440,587,880],.06,.18);k.ring(1175,.19)}],
   reaver:['battle',.2,k=>{k.impact(0,1.6);k.play(.045,.66,.55,560,52,'lowpass');k.impact(.14,.75)}],
   oracle:['battle',.2,k=>{k.wind(0,1.2);[880,1175,1480,1760].forEach((n,i)=>k.ring(n,.14,i*.051))}],
@@ -146,6 +184,8 @@ const cues={
 export const sfx=Object.fromEntries(Object.entries(cues).map(([id,[bus,gap,render]])=>[id,()=>{
   if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
   const t=ctx.currentTime;
+  if(id==='divinity')duckUntil=t+2.3;
+  else if(t<duckUntil)return;
   if(t-(last.get(id)??-Infinity)<gap)return;
   last.set(id,t);
   render(kit(bus,t));
@@ -156,6 +196,7 @@ export const sfx=Object.fromEntries(Object.entries(cues).map(([id,[bus,gap,rende
 export function soundContact({power,party,crit,tick}){
   const bus=party?'party':'battle';
   if(!ctx || muted || !levels[bus] || ctx.state!=='running' || document.hidden)return;
+  if(ctx.currentTime<duckUntil)return;
   const t=ctx.currentTime, key='contact-'+bus;
   const prev=last.get(key);
   if(prev && t-prev.t<(party ? .065:.034) && power<=prev.power)return;

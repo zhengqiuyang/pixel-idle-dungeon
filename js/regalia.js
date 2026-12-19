@@ -202,7 +202,11 @@ export function drawArts(c,s,hx,g){
       for(let i=0;i<11;i++)ray(c,442,291,442+cos(i*5)*p*92,291-(40+i*9)*p,2,edge);
     }else if(id==='shade'){
       for(const sign of [-1,1])ray(c,275,216+sign*48,521,223-sign*45,5,edge);
-    }else if(eq.weapon)ray(c,330,175,473,276,4,edge);
+    }else{
+      c.beginPath();c.arc(hx+123,224,100,-1.48+p*.73,.96+p*.68);
+      c.lineWidth=(1-p)*7;c.strokeStyle='#70fffc';c.stroke();
+      ray(c,330,175,473,276,3,edge);
+    }
   }
   if(age<.72){
     const p=age/.72;

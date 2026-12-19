@@ -194,7 +194,9 @@ export const EVENTS = [
 // 传说级遗物的风味小字（id 必须与遗物表完全一致）
 import {relics as mythics} from './builds.js';
 import {chapters,trophies} from './chapters.js';
+import {myths} from './smithing.js';
 export const UNIQUE_FLAVOR = {
+  ...Object.fromEntries(myths.map(u=>[u.id,u.description])),
   ...Object.fromEntries(trophies.map((u,i)=>[u.id,chapters[i].boss+'专属 · '+u.description])),
   ...Object.fromEntries(mythics.map(([id,,,,desc])=>[id,desc])),
   thunderDawn: "雷声曾在黎明前滚过天空。这是它最后一次响起的形状。",

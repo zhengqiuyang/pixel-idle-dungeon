@@ -399,7 +399,8 @@ const commonUniques = [
   },
 ];
 
-export const UNIQUES=[...commonUniques,...trophies];
+import {myths} from './smithing.js';
+export const UNIQUES=[...commonUniques,...trophies,...myths];
 
 /** 按 uniqueId 取暗金定义（战斗层查 hooks、UI 查名称/风味）；未收录返回 null */
 export function uniqueById(id) {
@@ -455,6 +456,9 @@ function buildStats(slot, mult, f, variance) {
 /** 暗金落地：baseStats × 层数缩放（无浮动）、售价 ×UNIQUE_VALUE_MULT、affixes 恒空 */
 export function rollUniqueItem(f,trophy=false) {
   const u=trophy?trophies[chapter(f).i]:commonUniques[Math.floor(Math.random()*commonUniques.length)];
+  return uniqueItem(f,u);
+}
+export function uniqueItem(f,u){
   const scale = Math.pow(u.slot === "trinket" ? ITEM_TRINKET_FLOOR_GROWTH : ITEM_FLOOR_GROWTH, f - 1);
   const stats = {};
   for (const [k, v] of Object.entries(u.baseStats)) {

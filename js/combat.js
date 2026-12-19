@@ -94,7 +94,8 @@ import {
 
 // ---- 场景常量（320x180 帧；美术定位：英雄脚底 (110,150)，怪物脚底 (225,150)）----
 import {build,discover} from './builds.js';
-import {rollUniqueItem} from './data.js';
+import {bossBounty,gemMods,recycle} from './smithing.js';
+import {uniqueItem,rollUniqueItem} from './data.js';
 import { jobs, jobId } from "./jobs.js";
 export const HERO_X = 110;
 export const MONSTER_X = 225;
@@ -189,12 +190,19 @@ function releaseSpirit(){
     case 'oracle':monster.freeze=3;break;
     case 'shade':power=monster.hpNow<=monster.maxHp/2?12:6;break;
   }
+  if(build(S).ragnarok){
+    emit('divine',{id:'ragnarok'});
+    for(const id of Object.keys(jobs)){
+      if(id===spiritJob)continue;
+      monster.echoes.push({id:{knight:'sun',reaver:'lava',oracle:'ice',shade:'echo'}[id],area:true,amount:Math.ceil(h.atk*1.8),source:'skill',delay:.18*(1+monster.echoes.length)});
+    }
+  }
   emit('unleash',{job:spiritJob});
   dealToMonster(Math.ceil(h.atk*power+monster.maxHp*.12),'skill','nova',{job:spiritJob});
 }
 function cleave(v,source,evt,extra,finisher){
   if(!ranks.length||evt==='dotTick'||source==='dot')return;
-  const full=evt==='nova'||finisher||extra?.ultimate;
+  const full=extra?.area||evt==='nova'||finisher||extra?.ultimate;
   const chain=evt==='lightning'||extra?.proc==='bolt'||extra?.id==='vera';
   const mult=full ? 1 : chain ? .8 : source==='companion' ? .42 : evt==='proc' ? .55 : .38;
   for(const [i,target] of ranks.entries()){
@@ -315,6 +323,7 @@ function emit(type, payload) {
 }
 
 function setHeroAnim(name, dur) {
+  heroAnim.ultimate=false;
   heroAnim.name = name;
   heroAnim.t = dur;
   heroAnim.dur = dur;
@@ -447,7 +456,7 @@ function uniqSum(effect, def = 0) {
 //   遍历，每秒至多数次调用，成本可忽略）
 // ---------------------------------------------------------------------------
 function affixMods() {
-  const out = {};
+  const out = gemMods(S?.equipped||{});
   const eq = (S && S.equipped) || {};
   for (const slot of SLOTS) {
     const it = eq[slot];
@@ -940,7 +949,8 @@ function onKill(m=monster.data,side=false) {
   gain(10);
   const b=build(S);
   if(b.harvester)followers.shades=4;
-  if(b.lich)followers.bones=Math.min(3,followers.bones+1);
+  if(b.deathlord)followers.bones=Math.min(6,followers.bones+2);
+  else if(b.lich)followers.bones=Math.min(3,followers.bones+1);
   if(b.glacier&&monDebuff.chillT>0){
     followers.ice=true;
     emit("shatter",{});
@@ -992,7 +1002,9 @@ function onKill(m=monster.data,side=false) {
     const tier =
       S.lootFilter && typeof S.lootFilter === "object" ? Number(S.lootFilter.autoSellBelow) : 0;
     const rar = Math.min(3, Math.max(0, Math.floor(Number(item.rarity) || 0)));
-    if ((tier === 1 || tier === 2 || tier === 3) && rar < tier && !item.setId && !item.uniqueId) {
+    if(recycle(S,item)){
+      item=null;
+    }else if ((tier === 1 || tier === 2 || tier === 3) && rar < tier && !item.setId && !item.uniqueId) {
       const amount = Math.max(1, Math.floor(Number(item.value) || 0));
       const goldBeforeSell = Number(S.gold) || 0;
       S.gold = goldBeforeSell + amount;
@@ -1022,6 +1034,14 @@ function onKill(m=monster.data,side=false) {
   emit(side?"flankKill":"kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain, peak: monster.peak, breaks: monster.breaks, seconds: BALANCE.BOSS_TIME_LIMIT - bossTimer });
   emit("gold", { amount: goldGain, from: goldBefore });
   if (item) emit("drop", { item,first });
+  if(m.isBoss){
+    const prize=bossBounty(S);
+    if(prize){
+      const bonus=uniqueItem(S.floor,prize);
+      S.inventory.push(bonus);
+      emit('drop',{item:bonus,first:discover(S,bonus)});
+    }
+  }
 
   // v2 统计（state.stats 契约字段；离线结算同口径）
   if (S.stats && typeof S.stats === "object") {
@@ -1181,7 +1201,7 @@ function castSkill(entry) {
 // Secondary hits never trigger the direct-hit hooks, and delayed hits belong
 // to a single encounter. A lethal pulse cannot spill into the next enemy.
 let followers;
-function clearFollowers(){followers={shades:0,bones:0,ice:false,clock:0}}
+function clearFollowers(){followers={shades:0,bones:0,ice:false,clock:0,time:0,grow:4,heal:.08,claws:0}}
 function pulse(id,factor,count=1,source="skill"){
   if(phase!=="fight")return 0;
   const amount=Math.ceil(S.hero.atk*factor);
@@ -1191,7 +1211,20 @@ function pulse(id,factor,count=1,source="skill"){
 function runBuild(dt){
   const b=build(S);
   if(!b.harvester)followers.shades=0;
-  if(!b.lich)followers.bones=0;
+  if(!b.lich&&!b.deathlord)followers.bones=0;
+  if(b.chronos&&(followers.time-=dt)<=0){
+    followers.time=6;
+    monster.freeze=Math.max(2,monster.freeze);
+    emit('divine',{id:'chronos'});
+  }
+  if(b.worldtree&&(followers.grow-=dt)<=0){
+    followers.grow=4;
+    const pct=followers.heal;
+    followers.heal=Math.min(.16,pct+.02);
+    healHero(Math.ceil(S.hero.maxHp*pct),collectMods());
+    addBarrier(pct);
+    emit('divine',{id:'worldtree'});
+  }
   if(followers.ice){
     followers.ice=false;
     if(b.glacier)pulse("ice",2);
@@ -1204,7 +1237,7 @@ function runBuild(dt){
   for(const hit of monster.echoes){
     if(phase!=="fight")return;
     hit.delay-=dt;
-    if(hit.delay<=0)dealToMonster(hit.amount,hit.source,"proc",{proc:hit.id});
+    if(hit.delay<=0)dealToMonster(hit.amount,hit.source,"proc",{proc:hit.id,area:hit.area});
   }
   monster.echoes=monster.echoes.filter(hit=>hit.delay>0);
   if(monster.poison){
@@ -1236,12 +1269,22 @@ function onBuildHit(b,opts,crit,mods,damage){
     if(b.echo>=2)pulse("echo",.3);
     if(b.spin>=2)pulse("spin",.25);
   }
+  if(opts.contact!=null&&phase==='fight'&&b.drake&&++followers.claws%3===0){
+    emit('divine',{id:'drake'});
+    dealToMonster(Math.ceil(2.6*S.hero.atk),'skill','proc',{proc:'lava',area:true});
+  }
   if(!opts.ultimate||phase!=="fight")return;
+  if(b.chaos){
+    const school={knight:'lava',reaver:'ice',oracle:'echo',shade:'sun'}[S.job];
+    if(school==='ice')monster.freeze=Math.max(1,monster.freeze);
+    pulse(school,{lava:2,ice:1.2,echo:.85,sun:.9}[school],school==='echo'||school==='sun'?2:1);
+    if(phase!=='fight')return;
+  }
   if(b.wall>=2)addBarrier(.06);
   if(b.dawn===4){addBarrier(.1);pulse("sun",1.2)}
   if(b.ember===4||b.lava===3)pulse("lava",2,(b.ember===4&&b.lava===3)?2:1);
   if(b.winter===4||b.ice===3){
-    monster.freeze=1;
+    monster.freeze=Math.max(monster.freeze,1);
     pulse("ice",(b.winter===4?1.6:0)+(b.ice===3?1.2:0));
   }
   if(b.sun>=2)pulse("sun",.8);
@@ -1264,6 +1307,8 @@ function heroStrike(mult, source, opts = {}) {
   const b=build(S);
   const execute=opts.ultimate&&b.blade===3&&monster.hpNow<=monster.maxHp*.5;
   const r = rollDamage(atk, effMonDef(m), execute?1:effCrit(mods));
+  const double=!!(b.infinity&&r.crit&&Math.random()<.5);
+  if(double)r.damage*=2;
   if(b.sun||b.star)r.damage*=b.sun?1.1:1.12;
   if(b.ember>=2)r.damage*=1.15;
   if(b.blood>=2&&S.hero.hpNow<S.hero.maxHp*.5)r.damage*=1.4;
@@ -1280,7 +1325,7 @@ function heroStrike(mult, source, opts = {}) {
   if (ex && monster.maxHp > 0 && monster.hpNow / monster.maxHp <= ex.threshold) {
     dmg = Math.max(1, Math.round(dmg * (1 + ex.bonus)));
   }
-  dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { ...opts, job: jobId(S.job) });
+  dmg = dealToMonster(dmg, source, r.crit ? "crit" : "hit", { ...opts, double, job: jobId(S.job) });
   if(phase==="fight")onBuildHit(b,{...opts,execute},r.crit,mods,dmg);
   // 命中/暴击 hook（击杀后不再追加：DoT 与 proc 对尸体无意义）
   if (phase === "fight") {
@@ -1316,7 +1361,11 @@ function heroAttack() {
     }
   }
   setHeroAnim("atk", Math.min(job.duration,.95/effAspd()));
-  heroStrike(mult, "attack", {ultimate,contact:heroAnim.dur*job.contact/job.duration});
+  heroAnim.ultimate=ultimate;
+  const contact=heroAnim.dur*job.contact/job.duration;
+  heroStrike(mult, "attack", {ultimate,contact});
+  // Fatal hits have no queued delay, so begin at contact before the target disappears.
+  if(phase!=='fight')heroAnim.t=Math.max(0,heroAnim.dur-contact);
 }
 
 // Only one attempt per enemy swing. Charge survives target changes.

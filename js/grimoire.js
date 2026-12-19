@@ -1,4 +1,6 @@
 import {trees,sets,spare,budget,counts,symbol} from './builds.js';
+import {myth} from './smithing.js';
+import {jewel} from './workshop.js';
 import {jobs} from './jobs.js';
 import {UNIQUES,ITEM_NAMES,SLOT_NAMES} from './data.js';
 import {UNIQUE_FLAVOR} from './narrative.js';
@@ -23,6 +25,7 @@ export function icon(i){
   span.append(inner);span.setAttribute('aria-hidden','true');return span;
 }
 export function gearIcon(it,fallback){
+  if(myth(it))return jewel(myth(it).icon);
   if(!it?.uniqueId&&!it?.setId&&it?.rarity!==3)return fallback;
   const art=icon(symbol(it));art.classList.add('loot-art');return art;
 }
@@ -84,7 +87,7 @@ export function archive(s,focus,start){
   function render(){
     last=signature();
     buttons.replaceChildren();body.replaceChildren();
-    for(const [key,name] of [['sets','套装'],['unique','暗金'],['legend','传说']]){
+    for(const [key,name] of [['sets','套装'],['unique','暗金'],['myth','神话'],['legend','传说']]){
       const b=button(name,()=>{tab=key;render()});
       b.setAttribute('aria-pressed',String(key===tab));buttons.append(b);
     }
@@ -107,14 +110,14 @@ export function archive(s,focus,start){
         row.append(icon(art),ledger);body.append(row);
       }
     }else{
-      const items=tab==='unique'?UNIQUES.map(u=>({...u,uniqueId:u.id})):slots.map(slot=>({id:'legend-'+slot,slot,name:ITEM_NAMES[slot][3]}));
+      const items=tab!=='legend'?UNIQUES.map(u=>({...u,uniqueId:u.id})).filter(it=>!!myth(it)===(tab==='myth')):slots.map(slot=>({id:'legend-'+slot,slot,name:ITEM_NAMES[slot][3]}));
       for(const item of items){
         const row=el('section','book-row');
         row.classList.toggle('unknown',!has(item.id));
         const info=el('div','ledger');
         info.append(el('strong','',item.name+' · '+SLOT_NAMES[item.slot]),el('small','',has(item.id)?'已收录':'未收录'));
         if(item.uniqueId)info.append(el('div','',UNIQUE_FLAVOR[item.id]));
-        row.append(icon(symbol(item)),info);body.append(row);
+        row.append(gearIcon(item,icon(symbol(item))),info);body.append(row);
       }
     }
   }
