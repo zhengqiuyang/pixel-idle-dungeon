@@ -10,7 +10,7 @@ export const index={knight:0,reaver:1,oracle:2,shade:3};
 export const hues=['#ffbd4b','#ff481b','#52dafa','#c854ff'];
 const {sin,cos,PI}=Math;
 if(typeof Image!=='undefined'){
-  for(const [i,name] of ['invocations','embers'].entries()){
+  for(const [i,name] of ['invocations','embers','spirits'].entries()){
     const img=new Image();
     img.onload=()=>{
       const page=document.createElement('canvas');
@@ -44,7 +44,11 @@ const tiles=[
  [1,1,319,310],[322,1,627,310],[630,1,938,310],[943,1,1253,310],
  [1,313,315,608],[318,313,625,608],[630,313,938,608],[942,313,1253,608],
  [1,615,314,905],[317,615,624,905],[630,615,937,905],[940,615,1253,905],
- [1,911,314,1253],[317,911,625,1253],[630,911,937,1253],[941,911,1253,1253]
+ [1,911,314,1253],[317,911,625,1253],[630,911,937,1253],[941,911,1253,1253],
+ // 32–40: the nine follow-ups, left to right in each of three schools.
+ [1,1,414,414],[420,1,833,414],[840,1,1253,414],
+ [1,418,414,808],[420,418,828,808],[839,418,1253,808],
+ [1,816,414,1253],[420,816,833,1253],[840,816,1253,1253]
 ];
 export function stamp(c,n,x,y,w,h=w,alpha=1,angle=0){
   const image=sheets[n>>4];

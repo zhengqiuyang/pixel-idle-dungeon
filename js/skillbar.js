@@ -1,5 +1,6 @@
 import { HERO_SKILLS, TACTIC_MODES, skillUnlocked, skillTactic, DEFAULT_BELOW_HP } from './skills.js';
 import { initAudio, sfx } from './audio.js';
+import { moves } from './techniques.js';
 import { saveGame } from './state.js';
 
 const labels = { auto:'自动', bossOnly:'首领', belowHp:'低血', manual:'手动' };
@@ -47,7 +48,8 @@ export function mountSkills(dock,{state,actions},{openModal,closeModal,addLog}) 
     const status = node('div','skill-cast-status');
     wrap.setAttribute('role','dialog');
     wrap.setAttribute('aria-label',name + '施放战术');
-    wrap.append(status);
+    const chain=moves.filter(m=>m.from===id).map(m=>m.name).join(' / ');
+    wrap.append(status,node('small','','自动收招 · '+chain+'。可在连招图鉴指定其中一招。'));
     const finish = () => { closeModal(); origin.focus({preventScroll:true}); };
     if (skillUnlocked(state,id)) {
       const current = skillTactic(state,id);

@@ -288,3 +288,22 @@ export function soundContact({power,party,crit,tick,job,skillId,ultimate,finishe
     sample(bus,signature||finisher?'drum':'critical',t+.009,.38+.27*power,nova ? .71:variation,-.08);
   }
 }
+
+// Resolve on the same simulation tick as the follow-up and its first damage text.
+const motifsByMove={
+  sunder:['dawn',1.15],drain:['shade',.81],rift:['inferno',.92],
+  rush:['parry',.78],grace:['gem',.92],briar:['glacier',.83],
+  reap:['critical',.8],pack:['warcry',1.28],rewind:['shield',1.23]
+};
+export function soundTechnique({id,level,raised,resonant,ascended}){
+  if(!available('battle')||ctx.currentTime<duckUntil)return;
+  const [name,rate]=motifsByMove[id], t=ctx.currentTime;
+  spotlight(t,level===3);
+  sample('battle',name,t,.64+.06*level,rate,.09);
+  if(id==='pack')for(const d of [0,.17,.34])sample('battle','swing',t+d,.42,1.22,.22);
+  if(id==='rewind')for(let i=0;i<3;i++)sample('battle','click',t+.1*i,.35,1.2-i*.19);
+  if(resonant)sample('battle','drum',t+.028,.66,.86,.04);
+  if((raised||ascended)&&levels.rewards){
+    for(let i=0;i<level+1;i++)sample('rewards','pluck',t+.16+i*.09,.43,[1,1.5,2,3][i]);
+  }
+}

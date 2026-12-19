@@ -62,10 +62,12 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // offlineMult/startFloor/partyPct/rerollCount）由战斗/掉落/离线/伙伴等消费方
 // 在各自里程碑读取，不属于英雄属性派生。
 // skills.js 的 bondMods(state) 为战斗层羁绊词条（吸血/减伤/爆伤/灼烧/护盾），
-// 不进入英雄面板属性，由 combat 里程碑消费 —— 故 state.js 不 import skills.js。
+// 离线修习只按起手技能的解锁状态结算。
+import { skillUnlocked } from './skills.js';
 import { relicMods, talentMods } from "./relics.js";
 
 import {build,cleanPaths,discover,sets} from './builds.js';
+import { cleanPractice, mastery, pilotSettings, schools, moves } from './techniques.js';
 import { jobId, jobs } from "./jobs.js";
 const SLOTS = ["weapon", "head", "armor", "trinket"];
 const PARTY_MEMBERS = ["vera", "irene", "kai"];
@@ -109,6 +111,7 @@ export function newGame() {
     prestigeCount: 0,
     bestFloor: 1,
     talents: {},
+    pilot:pilotSettings(), practice:{},
     skills: { crack: 0, shield: 0, warcry: 0 },
     party: {
       unlocked: { vera: false, irene: false, kai: false },
@@ -390,6 +393,9 @@ export function sanitizeState(raw) {
   s.bestFloor = Math.max(1, Math.floor(toNum(raw.bestFloor, s.floor, 1, 1e9)), s.floor);
   s.talents = sanitizeTalents(raw.talents);
   s.skills = sanitizeSkills(raw.skills);
+  s.practice = cleanPractice(raw.practice);
+  // Existing balances remain available for the player's own purchases.
+  s.pilot = pilotSettings(raw.pilot,raw.pilot ? 0 : s.gold);
   s.party = sanitizeParty(raw.party);
   s.relics = sanitizeIdList(raw.relics);
   s.pendingRelics = sanitizePendingRelics(raw.pendingRelics);
@@ -557,8 +563,9 @@ export function computeDerived(state) {
   if(b.spin||b.echo)aspdPts+=10;
   if(b.bolt||b.blade)critPts+=8;
   if(b.raven>=2)critPts+=10;
-  h.atk = Math.max(1, Math.round(atk * job.force));
-  h.maxHp = Math.max(1, Math.round(maxHp));
+  const resonance = 1 + mastery(state).bonus * .01;
+  h.atk = Math.max(1, Math.round(atk * job.force * resonance));
+  h.maxHp = Math.max(1, Math.round(maxHp * resonance));
   h.def = Math.max(0, Math.round(def * 10) / 10);
   // 封顶含「上限提升量」词条：critBreak 每级 critCap 0.02 = 暴击上限 +2 百分点；
   // aspdBreak 每级 aspdCap 0.05 = 攻速上限 +0.05 倍/秒（relics.js 文件头约定 2）
@@ -669,6 +676,7 @@ export function grantOffline(state, elapsedSec) {
   const drops = [];
   let autoSoldCount = 0;
   let autoSoldGold = 0;
+  const old=mastery(state);
   const priorOre=state.forge.ore;
   for (const it of rawDrops) {
     if(recycle(state,it))continue;
@@ -685,6 +693,22 @@ export function grantOffline(state, elapsedSec) {
 
   const totalGoldGain = offlineGold + autoSoldGold;
   const lvBefore = state.hero.level;
+  if(state.pilot?.enabled){
+    const available=schools.filter(id=>skillUnlocked(state,id));
+    // Practice is awarded separately from simulated kills. No fictitious
+    // boss, encounter, or item credit, even during a long absence.
+    if(available.length){
+      const choices=available.map(from=>moves.filter(m=>m.from===from&&
+        (!state.pilot.fixed[from]||m.id===state.pilot.fixed[from])));
+      const reps=Math.floor(capped/30);
+      for(let i=0;i<reps;i++){
+        const branch=choices[(i+old.used)%choices.length];
+        const move=branch.reduce((a,b)=>(state.practice[a.id]||0)<=(state.practice[b.id]||0)?a:b);
+        state.practice[move.id]=(state.practice[move.id]||0)+1;
+      }
+    }
+  }
+  const now=mastery(state);
   state.gold = (Number(state.gold) || 0) + totalGoldGain;
   state.stats.totalGold += totalGoldGain; // v2 契约字段：离线金币计入累计
   if (offlineXp > 0) applyXp(state, offlineXp);
@@ -698,6 +722,9 @@ export function grantOffline(state, elapsedSec) {
     xp: offlineXp,
     kills,
     items: drops,
+    practice:now.used-old.used, stars:now.total-old.total, learned:now.known-old.known,
+    rank:now.rank-old.rank, bonus:now.bonus-old.bonus,
+    spirits:now.spirits-old.spirits, treasures:now.treasures-old.treasures,
     recycledOre:state.forge.ore-priorOre,
     autoSoldCount,
     autoSoldGold,

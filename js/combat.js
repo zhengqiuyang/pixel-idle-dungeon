@@ -96,6 +96,7 @@ import {
 import {build,discover} from './builds.js';
 import {bossBounty,gemMods,recycle} from './smithing.js';
 import {uniqueItem,rollUniqueItem} from './data.js';
+import { byId, chooseMove, stars, mastery, spiritTier, potency } from './techniques.js';
 import { jobs, jobId } from "./jobs.js";
 export const HERO_X = 110;
 export const MONSTER_X = 225;
@@ -265,6 +266,12 @@ let heroShieldHp = 0; // 当前护盾值（伤害优先扣减；圣火护盾/暴
 let heroBuffs = [];   // 主勇者增益 [{id:"shield"|"warcry", t:剩余秒}]；berserk 按已损血档位实时推导
 let heroPoisonT = 0;  // 英雄中毒剩余秒数（毒蘑菇攻击施加，艾琳净化可清除）
 let heroPoisonAcc = 0;
+let nextOpener=0, openerDelay=0, followUps=[];
+function resetSkills(){
+  followUps=[];
+  nextOpener=openerDelay=0;
+  heroBuffs=heroBuffs.filter(b=>b.id!=='briar');
+}
 const skillCd = {};   // 主勇者技能剩余冷却（秒），键 = HERO_SKILLS 的 id
 let cheatCharges = 0; // cheatDeath 剩余免死次数（每只怪入场重置为暗金 value；Boss 战限 1 次）
 
@@ -1022,6 +1029,7 @@ function onKill(m=monster.data,side=false) {
   }
 
   // 英雄每次击杀后回满血（护盾值保留）
+  if(first)computeDerived(S);
   S.hero.hpNow = S.hero.maxHp;
 
   // 事件（先 kill 后 gold/drop，日志顺序自然；kill.gold 为实际入账供日志取数）
@@ -1029,7 +1037,9 @@ function onKill(m=monster.data,side=false) {
     for(let i=0;i<2;i++){
       const bonus=rollItem(S.floor,true,S.focusSet);
       S.inventory.push(bonus);
-      emit('drop',{item:bonus,first:discover(S,bonus)});
+      const fresh=discover(S,bonus);
+      if(fresh)computeDerived(S);
+      emit('drop',{item:bonus,first:fresh});
     }
     emit('plunder',{});
   }
@@ -1041,7 +1051,9 @@ function onKill(m=monster.data,side=false) {
     if(prize){
       const bonus=uniqueItem(S.floor,prize);
       S.inventory.push(bonus);
-      emit('drop',{item:bonus,first:discover(S,bonus)});
+      const fresh=discover(S,bonus);
+      if(fresh)computeDerived(S);
+      emit('drop',{item:bonus,first:fresh});
     }
   }
 
@@ -1105,6 +1117,7 @@ function onKill(m=monster.data,side=false) {
 // Boss 超时：退回上一层重刷
 // ---------------------------------------------------------------------------
 function bossFail() {
+  resetSkills();
   clearFollowers();
   resetChain();
   emit("bossFail", { x: MONSTER_X, y: GROUND_Y });
@@ -1119,6 +1132,7 @@ function bossFail() {
 // 英雄阵亡：当前怪物血量回满，3 秒后满血复活
 // ---------------------------------------------------------------------------
 function heroDown() {
+  resetSkills();
   resetChain();
   swing = 0;
   attempted = false;
@@ -1155,6 +1169,7 @@ function reviveHero() {
 // The button can override a tactical hold, never a cooldown or a phase lock.
 function canCast(entry) {
   return phase === "fight" && monster?.hpNow > 0 && !casting &&
+    !followUps.some(step=>step.from===entry.id) &&
     skillUnlocked(S, entry.id) && !(skillCd[entry.id] > 0) &&
     (entry.id === "crack" || !(buffLeft(entry.id) > 0));
 }
@@ -1167,21 +1182,36 @@ export function castNow(id) {
 }
 
 function tryCastSkills() {
-  for (const entry of HERO_SKILLS) {
-    if (!canCast(entry)) continue;
-    const hpPct = clamp01((Number(S.hero.hpNow) || 0) / Math.max(1, Number(S.hero.maxHp) || 1));
-    if (skillReady(entry, skillCd[entry.id], S, hpPct, !!monster.data.isBoss)) castSkill(entry);
+  if(phase!=='fight')return;
+  const hp = clamp01(S.hero.hpNow / S.hero.maxHp);
+  const boss = !!monster.data.isBoss;
+  let best,score=-1;
+  for(let i=0;i<HERO_SKILLS.length;i++){
+    const index=(nextOpener+i)%HERO_SKILLS.length;
+    const entry=HERO_SKILLS[index];
+    if(!canCast(entry)||!skillReady(entry,skillCd[entry.id],S,hp,boss))continue;
+    const urgent=entry.id==='shield'&&(hp<.45||heroPoisonT>0||skillTactic(S,entry.id).mode==='belowHp');
+    if(openerDelay>0&&!urgent)continue;
+    const priority=urgent?10:i===0?2:1;
+    if(priority>score){score=priority;best=index}
   }
+  if(best==null)return;
+  nextOpener=(best+1)%HERO_SKILLS.length;
+  castSkill(HERO_SKILLS[best]);
 }
 
 function castSkill(entry) {
+  openerDelay=1.8;
+  followUps.push({from:entry.id,delay:.65});
   const mods = collectMods();
   skillCd[entry.id] = Math.max(0.5, (Number(entry.cd) || 1) * cdrMul(mods));
   if (entry.id === "crack") {
     // 裂地重斩：180% 攻击伤害（可暴击吃爆伤乘区）→ 命中后破甲 30% 5 秒
     const dmg = heroStrike(pos(entry.dmgMult, 1.8), "skill", { skillId: entry.id });
-    monDebuff.armorBreakPct = Math.max(monDebuff.armorBreakPct, Math.min(0.9, pos(entry.armorBreak, 0.3)));
-    monDebuff.armorBreakT = Math.max(monDebuff.armorBreakT, ARMOR_BREAK_DUR);
+    if(phase==='fight'){
+      monDebuff.armorBreakPct = Math.max(monDebuff.armorBreakPct, Math.min(0.9, pos(entry.armorBreak, 0.3)));
+      monDebuff.armorBreakT = Math.max(monDebuff.armorBreakT, ARMOR_BREAK_DUR);
+    }
     emit("skillCast", {
       x: MONSTER_X, y: GROUND_Y, skillId: entry.id, name: entry.name,
       dmg, crit: false,
@@ -1206,7 +1236,62 @@ function castSkill(entry) {
 
 // ---------------------------------------------------------------------------
 // 直击结算：普攻/技能共用——暴击爆伤乘区、execute 斩杀、暗金 hooks、吸血
-// 返回实际伤害（castSkill 日志取数用）
+// A queued follow-up travels with the hero. It waits while the next wave
+// enters. Once launched, additional hits belong only to the current target.
+function selectFollowUp(from){
+  return chooseMove(S,from,{
+    poison:heroPoisonT>0, broken:monDebuff.armorBreakT>0,
+    crowd:ranks.length>0, boss:!!monster.data.isBoss, hp:monster.hpNow/monster.maxHp
+  });
+}
+function followUp(){
+  if(phase!=='fight'||!followUps.length)return;
+  const step=followUps[0];
+  if(step.delay>0)return;
+  followUps.shift();
+  const {id,reason}=selectFollowUp(step.from);
+  const counts=S.practice??={};
+  const prev=counts[id]||0;
+  const level=stars(counts[id]=prev+1);
+  const raised=level>stars(prev);
+  const growth=mastery(S);
+  if(raised||growth.used%30===0)computeDerived(S);
+  const boost=potency(counts[id]);
+  const spirit=spiritTier(counts[id]);
+  const hit=(mult,area=false)=>dealToMonster(Math.ceil(S.hero.atk*mult*boost),
+    'skill','techniqueHit',{technique:id,area,resonant:boost>2});
+  const heal=pct=>healHero(Math.ceil(S.hero.maxHp*pct*boost),collectMods()).healed;
+  const info={id,from:step.from,name:byId[id].name,level,raised,reason,count:prev+1};
+  if(spirit>spiritTier(prev))info.ascended=spirit;
+  if(boost>2)info.resonant=true;
+  if(raised)info.total=growth.total;
+  if(growth.used%30===0)info.rank=growth.rank;
+  switch(id){
+    case 'sunder': hit(monDebuff.armorBreakT>0?3:1.65); break;
+    case 'drain': info.heal=heal(.07); hit(1.35); break;
+    case 'rift': hit(1.65,true); break;
+    case 'rush':
+      monster.freeze=Math.max(monster.freeze,1.2);
+      hit(1.1,true);
+      break;
+    case 'grace':
+      heroPoisonT=heroPoisonAcc=0;
+      info.heal=heal(.12);
+      break;
+    case 'briar': addBuff('briar',5); break;
+    case 'reap': hit(monster.hpNow<=monster.maxHp*.35?4.5:1.8); break;
+    case 'pack':
+      for(const delay of [.17,.34])monster.echoes.push({technique:id,source:'skill',delay,area:true,amount:Math.ceil(S.hero.atk*.7*boost)});
+      hit(.7,true);
+      break;
+    case 'rewind':
+      for(const e of HERO_SKILLS)skillCd[e.id]=Math.max(0,skillCd[e.id]-3*boost);
+      gain(Math.round(15*boost));
+      break;
+  }
+  emit('technique',info);
+}
+
 // ---------------------------------------------------------------------------
 // Secondary hits never trigger the direct-hit hooks, and delayed hits belong
 // to a single encounter. A lethal pulse cannot spill into the next enemy.
@@ -1247,7 +1332,10 @@ function runBuild(dt){
   for(const hit of monster.echoes){
     if(phase!=="fight")return;
     hit.delay-=dt;
-    if(hit.delay<=0)dealToMonster(hit.amount,hit.source,"proc",{proc:hit.id,area:hit.area});
+    if(hit.delay<=0){
+      if(hit.technique)dealToMonster(hit.amount,hit.source,"techniqueHit",{technique:hit.technique,area:true,echo:true});
+      else dealToMonster(hit.amount,hit.source,"proc",{proc:hit.id,area:hit.area});
+    }
   }
   monster.echoes=monster.echoes.filter(hit=>hit.delay>0);
   if(monster.poison){
@@ -1383,6 +1471,7 @@ const GUARD_WINDOW = 0.4;
 let swing = 0;
 let chain = 0, chainTime = 0, charge = 0;
 export function resetJobCharge(){
+  resetSkills();
   awake=charge=0;
   if(heroAnim.name==="atk")heroAnim.name="idle";
 }
@@ -1517,6 +1606,11 @@ function receiveStrike(dmg, mods, m) {
     return;
   }
   // 反伤（英雄存活时结算）：护盾反伤/荆棘/暗金 reflect、thorns；可击杀怪物
+  if(buffLeft('briar')>0){
+    const scale=potency(S.practice.briar);
+    dealToMonster(Math.ceil(S.hero.atk*.95*scale),'skill','techniqueHit',{technique:'briar',echo:true});
+    if(phase!=='fight')return;
+  }
   if(b.thorn){
     const amount=dmg*.25+S.hero.atk*((b.thorn>=2?.5:0)+(b.thorn===3?1.2:0));
     dealToMonster(Math.ceil(amount),"skill","proc",{proc:"thorn"});
@@ -1700,6 +1794,7 @@ function updateCompanionsFight(dt) {
 
 /** 奇遇「深渊应答」触发：立即在当前层迎战一位深渊之主 */
 export function triggerBossRush() {
+  resetSkills();
   casting=0;
   ranks=[];eventId='';
   if (!S) return false;
@@ -1751,6 +1846,7 @@ export function triggerBossRush() {
 // 生命周期
 // ---------------------------------------------------------------------------
 export function init(state, h) {
+  resetSkills();
   clearFollowers();
   ranks=[];eventId=spiritJob='';awake=casting=readyTime=0;
   S = state || null;
@@ -1842,6 +1938,9 @@ export function update(dt) {
   }
   // ---- 墙钟与计时 ----
   nowT += dt;
+  openerDelay=Math.max(0,openerDelay-dt);
+  // Travel counts towards the wind-up, but never deals damage on a dead wave.
+  if(followUps.length)followUps[0].delay-=dt;
   blaze = Math.max(0, blaze - dt);
   for (let i = heroBuffs.length - 1; i >= 0; i--) {
     heroBuffs[i].t -= dt;
@@ -1932,7 +2031,8 @@ export function update(dt) {
       runBuild(dt);
       if(phase!=="fight")break;
       tickDots(dt);             // 灼烧/流血每秒跳（可击杀切阶段）
-      tryCastSkills();          // 技能自动释放（冷却转好 + 战术放行）
+      followUp();
+      tryCastSkills();
       updateCompanionsFight(dt); // 伙伴攻击与技能（M4）
       heroTimer -= dt;
       if (phase === "fight" && heroTimer <= 0) {
@@ -2067,7 +2167,9 @@ export function getHudState() {
   // ---- dps：滚动 10 秒窗口真实统计（dps 为 total 别名，ui 两种读法都成立）----
   const dps = dpsWindow();
 
-  return { monster: mon, heroes, skills, pendingRelics, pendingEvents, dps };
+  const first=followUps[0];
+  const next=first&&phase==='fight'&&monster ? {from:first.from,...selectFollowUp(first.from)} : null;
+  return { monster: mon, heroes, skills, next, pendingRelics, pendingEvents, dps };
 }
 
 // ---------------------------------------------------------------------------

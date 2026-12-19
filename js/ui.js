@@ -52,6 +52,7 @@ import {
   BOSS_ROSTER,
   AFFIXES,
 } from './data.js';
+import { mountPilot } from './expedition-ui.js';
 import { mountSkills, skillArt } from './skillbar.js';
 import { initAudio, setMuted, isMuted, volume, setVolume, sfx } from './audio.js';
 import {
@@ -417,6 +418,7 @@ function buildShell() {
   const dock = need(stage, 'skill-dock', 'div', '');
   frameEl.after(dock);
   R.skills = mountSkills(dock, C, {openModal,closeModal,addLog});
+  R.pilot = mountPilot(stage,dock,C,openModal);
 
   const panel = need(mainArea, 'panel', 'aside', 'panel px-frame');
   panel.innerHTML = '';
@@ -697,7 +699,7 @@ function buildPanel(panel) {
   R.relicAutoSel = el('select', 'filter-sel');
   R.relicAutoSel.title = '开启后，击败 Boss 的遗物三选一将自动按偏好流派选取（不再排队）';
   for (const [val, label] of [
-    ['', '手动三选一'],
+    ['', '跟随托管或手选'],
     ['crit', '暴击流'],
     ['dot', '持续伤害流'],
     ['survive', '生存向'],
@@ -1123,6 +1125,7 @@ function readHud() {
     bossTimeLeft,
     bossTimeTotal,
     skills: sk,
+    next:raw.next,
     dps,
     dpsPeak,
     dpsCum,
@@ -1185,6 +1188,7 @@ function updateHud() {
   }
 
   R.skills.update(H.skills);
+  R.pilot.update(H.next);
 
   // —— 右上角角标（待选遗物 xN / 深渊奇遇 xN） ——
   const pendingRelics = Array.isArray(s.pendingRelics) ? s.pendingRelics.length : 0;
@@ -2114,7 +2118,7 @@ function openIntroModal() {
     wrap.appendChild(p);
   });
   const row = el('div', 'modal-btns');
-  wrap.appendChild(el('p', 'guard-tip', '小队会自动战斗。指针进入金区时，按空格或点「反击」挡下攻击。成功三次，勇者普攻倍率翻倍 8 秒。'));
+  wrap.appendChild(el('p', 'guard-tip', '小队默认自动反击、加点和换装。点战场下方「全程托管」调整策略。想自己反击，可关闭自动反击，在金区按空格。'));
   const ok = el('button', 'btn btn-primary', '开始远征');
   ok.type = 'button';
   ok.addEventListener('click', () => {
@@ -2297,6 +2301,10 @@ export function showOfflineModal(gains) {
   ];
   const levels = Math.max(0, Math.floor(num(g.levelsGained))); // state.grantOffline 附带，有则展示
   if (levels > 0) rows.push(['提升等级', `+${levels}`, 'xp-text']);
+  if(g.practice)rows.push(['离线修习',g.practice+' 次 · 新招 +'+g.learned+' · 升星 +'+g.stars,'xp-text']);
+  if(g.spirits)rows.push(['新战魂','+'+g.spirits,'gold-text']);
+  if(g.treasures)rows.push(['新装备藏品','+'+g.treasures,'gold-text']);
+  if(g.bonus)rows.push(['永久成长','攻击与生命 +'+g.bonus+'%','gold-text']);
   if(g.recycledOre)rows.push(['自动分解',fmt(g.recycledOre)+' 精铁','gold-text']);
   const autoSold = Math.max(0, Math.floor(num(g.autoSoldCount)));
   if (autoSold > 0) rows.push(['自动过滤出售', `${fmt(autoSold)} 件 (+${fmt(g.autoSoldGold)} 金币)`, 'gold-text']);

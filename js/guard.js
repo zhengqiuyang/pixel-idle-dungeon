@@ -64,7 +64,8 @@ export function mountGuard(state) {
       signal.hidden = !!g.casting||(!g.ready && !(g.exposed && !g.attempted));
       text(signal, g.exposed ? (g.ready ? "破绽！" : "即将露出破绽") : "！");
       panel.classList.toggle("exposed", !!g.exposed);
-      text(cue, !g.active ? "自动远征中" : g.attempted ? "本次已失手" :
+      const auto=state.pilot.enabled&&state.pilot.counter;
+      text(cue, auto ? (g.exposed?'锁定首领破绽':'自动反击 · '+(state.hero.hpNow<state.hero.maxHp*.45?'回春':'破势')) : !g.active ? "自动远征中" : g.attempted ? "本次已失手" :
         g.exposed ? (g.ready ? "破绽！立即反击" : "破绽 · 额外削血 5%") : g.ready ? "现在反击！" : "指针进金区时反击");
       text(charge, (g.blaze ? "普攻×2 " + Math.ceil(g.blaze) + "s " : "反击 ") +
         "◆".repeat(g.sparks) + "◇".repeat(3 - g.sparks));

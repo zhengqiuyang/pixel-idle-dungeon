@@ -91,7 +91,7 @@ export function archive(s,focus,start){
       const b=button(name,()=>{tab=key;render()});
       b.setAttribute('aria-pressed',String(key===tab));buttons.append(b);
     }
-    const progress=el('p','hint','图鉴 '+s.collection.length+' / '+(UNIQUES.length+slots.length*5)+'　·　首领连续 '+s.dryBoss+' 场未出暗金，最多再打 '+(5-s.dryBoss)+' 场必出。');
+    const progress=el('p','hint','图鉴 '+s.collection.length+' / '+(UNIQUES.length+slots.length*5)+'　·　攻击与生命永久 +'+s.collection.length+'%　·　首领连续 '+s.dryBoss+' 场未出暗金，最多再打 '+(5-s.dryBoss)+' 场必出。');
     body.append(progress);
     if(tab==='sets'){
       body.append(el('p','hint','追踪后，战斗与离线掉落的套装只出该系列。换装激活效果，套装不参与自动出售与清包。'));

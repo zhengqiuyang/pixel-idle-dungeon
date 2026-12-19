@@ -675,13 +675,18 @@ function shake(sec) {
 // ---------------------------------------------------------------------------
 // 存档：载入 + 派生 + 离线结算（数值入账先于 initUI，首帧面板即最新进度）
 // ---------------------------------------------------------------------------
+import { expedition, snapshot } from './pilot.js';
+import { paintTechnique } from './technique-art.js';
+import { soundTechnique } from './audio.js';
 const state = loadGame();
 computeDerived(state);
+const departure = snapshot(state);
 
 let offlineGains = null;
 const awaySec = state.lastSaved ? (Date.now() - state.lastSaved) / 1000 : 0;
-if (awaySec > BALANCE.OFFLINE_MIN_AWAY) {
+if (awaySec >= BALANCE.OFFLINE_MIN_AWAY) {
   offlineGains = grantOffline(state, awaySec);
+  if(offlineGains&&!debugScene)saveGame(state);
 }
 
 // 技能解锁推进（M2 修复）：载入/迁移/离线结算后按英雄等级解锁技能。
@@ -706,6 +711,15 @@ const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88
 let guardUI,crown;
 let enemyRush=0;
 function handleEvent(type, p) {
+  pilot.event(type,p);
+  if(type==='technique'){
+    if(crown?.scene==='battle'){
+      cue('tech-'+p.id);
+      soundTechnique(p);
+    }
+    addLog((p.raised?(p.level===1?'收录':'升星')+' · ':'')+(p.resonant?'战魂共鸣':p.reason)+' → '+p.name+' '+'★'.repeat(p.level));
+    return;
+  }
   if(type==='drop'&&myth(p.item)){
     crown?.obtain(p.item,p.first);
     addLog('神话降临 · '+p.item.name);
@@ -1170,6 +1184,7 @@ const actions = {
     }
     replaceStateInPlace(state, imported); // 保持 state 引用稳定（ui/combat 共享）
     computeDerived(state);
+    pilot.reset();
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
     resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
@@ -1182,6 +1197,7 @@ const actions = {
   resetGame() {
     replaceStateInPlace(state, newGame());
     computeDerived(state);
+    pilot.reset();
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
     resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
@@ -1315,7 +1331,7 @@ const actions = {
     state.relicAutoTag = valid;
     saveGame(state);
     sfx.click();
-    addLog(valid ? `遗物自动偏好已设为：${valid}` : "遗物自动偏好已关闭（改为手动三选一）");
+    addLog(valid ? `遗物自动偏好已设为：${valid}` : "遗物偏好已清除，跟随托管设置");
     refreshUI();
     return true;
   },
@@ -1473,13 +1489,14 @@ const actions = {
   },
 };
 
+const pilot = expedition(state,combat,actions,departure,addLog);
 const hooks = { onEvent: handleEvent };
 
 // ---------------------------------------------------------------------------
 // 界面 / 音频 / 战斗 初始化
 // ---------------------------------------------------------------------------
 setMuted(!!state.muted);
-initUI({ state, actions });
+initUI({ state, actions, pilot });
 if(!debugScene)crown=mountCrown(state,actions,()=>{
   if(offlineGains)showOfflineModal(offlineGains);
 });
@@ -1492,12 +1509,32 @@ combat.init(state, debugScene ? { onEvent() {} } : hooks);
 window.addEventListener("keydown", initAudio, { passive:true });
 window.addEventListener("pointerdown", () => initAudio(), { passive: true });
 
-// 自动存档：每 5 秒（BALANCE.SAVE_INTERVAL_MS）+ beforeunload + visibilitychange
-window.addEventListener("beforeunload", () => saveGame(state));
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") saveGame(state);
+// A hidden tab can keep its save timer alive after animation frames stop.
+// Save once on departure. On return, settle exactly the time not simulated.
+let hiddenAt=null;
+window.addEventListener('beforeunload',()=>{
+  if(hiddenAt===null)saveGame(state);
 });
-setInterval(() => saveGame(state), BALANCE.SAVE_INTERVAL_MS);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    if(hiddenAt===null){
+      saveGame(state);
+      hiddenAt=state.lastSaved;
+    }
+    return;
+  }
+  if(hiddenAt===null)return;
+  const seconds=(Date.now()-hiddenAt)/1000;
+  hiddenAt=null;
+  if(debugScene||crown.scene==='title')return;
+  const result=grantOffline(state,seconds);
+  if(!result)return;
+  syncHeroSkillUnlocks(state);
+  saveGame(state);
+  addLog('离线归来 · '+result.minutes+' 分钟 · 金币 +'+result.gold+' · 连招修习 '+result.practice+' 次');
+  if(document.getElementById('modal-overlay').classList.contains('hidden'))showOfflineModal(result);
+  refreshUI();
+});
 
 // 调试契约（sceneInfo 供验收/调试读取当前场景状态：主题名、装饰件数、视差/雾相位）
 function sceneInfo() {
@@ -1706,6 +1743,7 @@ function render() {
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
   const hx=220+(classic?0:heroOffset);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,true);
+  paintTechnique(ctx,hx,state,true,combat.view.hero.clock);
   behind(ctx,nowSec,fire,hx-220);
   retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
   aura(ctx,g,nowSec,220+heroOffset);
@@ -1838,6 +1876,7 @@ function render() {
   paintProcs(ctx,g,hx);
   foreground(ctx,hx);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,false);
+  paintTechnique(ctx,hx,state,false,combat.view.hero.clock);
   special(ctx,hx,mouth);
   ctx.restore();
   stageHUD(ctx,g);
@@ -1864,11 +1903,18 @@ let saveAcc = 0;
 let uiAcc = 0;
 let prevPhase = null;
 function tick(now) {
+  if(hiddenAt!==null){last=now;requestAnimationFrame(tick);return}
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // 后台回来 dt 兜底
   last = now;
 
   if (!debugScene) {
-    if(crown.scene!=='title')combat.update(dt*dropSpeed(combat.view.phase));
+    if(crown.scene!=='title'){
+      const delta=dt*dropSpeed(combat.view.phase);
+      combat.update(delta);
+      const overlay=document.getElementById('modal-overlay');
+      const editing=!overlay.classList.contains('hidden')&&!overlay.querySelector('.pilot-book,.offline');
+      pilot.tick(delta,editing||!!document.querySelector('.myth-reveal'));
+    }
     if(crown.scene==='battle')updateMusic(combat.guardState());
     else crown.update(dt);
     guardUI?.update();
@@ -1899,7 +1945,7 @@ function tick(now) {
   advanceCues(dt);
   advanceHits(dt,hit=>{
     if(crown&&crown.scene!=='battle')return;
-    soundContact(hit);
+    if(!hit.technique||hit.echo)soundContact(hit);
     if(hit.job===state.job&&!hit.skillId){
       cue('touch-'+hit.job);
       if(hit.ultimate){

@@ -31,19 +31,19 @@
 // ---------------------------------------------------------------------------
 export const HERO_SKILLS = [
   {
-    id: "crack", name: "裂地重斩", unlockHeroLevel: 3, cd: 8,
+    id: "crack", name: "裂地重斩", unlockHeroLevel: 2, cd: 8,
     desc: "造成 180% 攻击伤害并破甲 30%（5 秒）",
     dmgMult: 1.8, armorBreak: 0.3,
     tactics: { mode: "auto" },
   },
   {
-    id: "shield", name: "圣火护盾", unlockHeroLevel: 8, cd: 15,
+    id: "shield", name: "圣火护盾", unlockHeroLevel: 5, cd: 15,
     desc: "吸收 15% 最大生命的护盾并反弹 20% 伤害（6 秒）",
     shieldPct: 0.15, reflect: 0.2, dur: 6,
     tactics: { mode: "auto" },
   },
   {
-    id: "warcry", name: "战吼狂暴", unlockHeroLevel: 12, cd: 18,
+    id: "warcry", name: "战吼狂暴", unlockHeroLevel: 9, cd: 18,
     desc: "全队攻速 +20%、暴击 +10%（8 秒）",
     aspdPct: 0.2, critFlat: 0.10, dur: 8,
     tactics: { mode: "auto" },

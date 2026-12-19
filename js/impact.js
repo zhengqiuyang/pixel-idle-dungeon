@@ -1,4 +1,5 @@
 // One contact clock for the number, shards, recoil and sound. Combat stays authoritative.
+import { byId } from './techniques.js';
 import { jobs } from "./jobs.js";
 import {impact,sparks,index} from './vfx.js';
 export const procColors={sun:'#fff088',thorn:'#a4ff8a',wall:'#ffdf75',blood:'#ff4162',lava:'#ff702a',spin:'#ffb659',ice:'#83eeff',bolt:'#a8a4ff',star:'#ff955b',venom:'#aeff48',echo:'#c786ff',blade:'#ff659a',bones:'#83ffdb',phoenix:'#ff9724'};
@@ -8,20 +9,21 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 
 export function describeHit(type,p){
   const party=p.source==='companion', tick=type==='dotTick';
-  const direct=type==='hit'||type==='crit';
+  const move=byId[p.technique];
+  const direct=type==='hit'||type==='crit'||(!!move&&!p.echo);
   const crit=type==='crit'||!!p.crit;
   const big=p.counter||p.skillId==='crack'||p.breach;
   const ratio=p.dmg/Math.max(1,p.attack);
   const strength=clamp(.14+.34*Math.log2(1+ratio)+(crit ? .22:0)+(big ? .18:0)+(p.fatal ? .12:0));
   const weight = p.proc ? .84 : tick ? .18 : party ? .56 : (direct || p.breach) ? 1 : .45;
   const power = type==='nova'?1:p.finisher ? 1 : p.ultimate ? Math.max(.86,strength) : strength * weight;
-  const accent=p.proc?procColors[p.proc]:p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
+  const accent=move?move.color:p.proc?procColors[p.proc]:p.ultimate?jobs[p.job].color:p.finisher?"#fff68e":p.breach?'#ff6636':crit?'#ff9839':p.counter?'#6cfff1':
     p.id==='vera'||type==='lightning'?'#82bfff':p.id==='kai'||p.kind==='bleed'?'#ff789d':
     type==='reflect'?'#92efaa':tick?'#ff9248':'#ffda92';
-  const title=p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
+  const title=move&&!p.echo?(p.resonant?`共鸣 · ${move.name}`:move.name):p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
-  const delay = p.fatal ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
-  return {nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
+  const delay = p.fatal||move ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
+  return {technique:p.technique,echo:p.echo,nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.
@@ -79,7 +81,7 @@ export function recoil(){
   return force;
 }
 function burst(c,h){
-  if(h.age>=.42||h.tick||reduced?.matches||h.ultimate||h.finisher||h.skillId)return;
+  if(h.age>=.42||h.tick||reduced?.matches||h.ultimate||h.finisher||h.skillId||h.technique)return;
   const f=h.power,k=index[h.job]??(h.party?2:0);
   impact(c,k,450,237,h.age/.27,52+f*79,.51+.33*f);
   sparks(c,451,238,h.age,h.accent,6+Math.round(12*f),.43+f*.41,h.amount%17);
