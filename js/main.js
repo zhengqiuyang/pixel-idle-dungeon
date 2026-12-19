@@ -678,7 +678,7 @@ import { depth } from './data.js';
 import { expedition, snapshot } from './pilot.js';
 import {scenery} from './realm-art.js';
 import {sovereign} from './eclipse.js';
-import {nightCue,light,procession,visitor} from './night-art.js';
+import {nightCue,light,procession,drawTeam} from './night-art.js';
 import {announce} from './night-ui.js';
 import { drawLegion } from './legion-art.js';
 import { paintTechnique } from './technique-art.js';
@@ -756,7 +756,7 @@ function handleEvent(type, p) {
     if(type==='drop')addLog('获得装备 · '+p.item.name);
     return;
   }
-  if(!state.echo.focus||!['splash','volley'].includes(type))battleEvent(type,p);
+  battleEvent(type,p);
   if(type==='invasion')addLog(encounters[p.id].join(' · '));
   if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
   if(type==='plunder')addLog('截获宝袋，获得三件装备！');
@@ -1756,7 +1756,9 @@ function render() {
   const g=combat.guardState();
   const { blaze: fire, progress, warcry } = g;
   const clean=state.echo.focus&&!debugScene;
-  const heroOffset=clean?-14:debugScene||combat.view.companions?.length?34:0;
+  const wide=hdBg&&!debugScene;
+  const heroOffset=wide?(state.party.active.length?46:20):debugScene?34:0;
+  const heroSize=wide?.68:1;
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
     const floor = debugScene?.floor || state.floor;
@@ -1784,7 +1786,7 @@ function render() {
   if(!clean)paintTechnique(ctx,hx,state,true,combat.view.hero.clock);
   behind(ctx,nowSec,fire,hx-220);
   if(!clean)retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
-  aura(ctx,g,nowSec,220+heroOffset);
+  aura(ctx,g,nowSec,hx,heroSize);
   let usedFallback = false;
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
@@ -1796,7 +1798,7 @@ function render() {
       const at = actor(ctx,key,positionX,y*SCALE+dy,nowSec,opts,fire,progress,cueAge("parry"));
       if (at !== null) {
         if (key.startsWith("dragon")) mouth=at.mouth;
-        if (key === "hero" && !opts.down) ward(ctx,at.x,nowSec,at.lift,warcry || fire);
+        if (key === "hero" && !opts.down) ward(ctx,at.x,nowSec,at.lift,warcry || fire,heroSize);
         return;
       }
     }
@@ -1835,7 +1837,7 @@ function render() {
     // ② 怪物（PNG 走入跳跃 + 受击闪白，无 PNG 时回退 sprites.js）
     if(hdBg)ritual(ctx,g,nowSec);
     const mv = combat.view.monster;
-    if(mv.visible&&!clean)army(ctx,g,nowSec,mv.x*2-450);
+    if(mv.visible&&(wide||!clean))army(ctx,g,nowSec,mv.x*2-450,clean);
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
@@ -1849,7 +1851,8 @@ function render() {
         ctx.save();
         ctx.filter=['','brightness(1.4) saturate(1.7)','hue-rotate(127deg)','sepia(.8) saturate(2)'][mutation];
       }
-      if(!shown)drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
+      if(!shown)drawEntity(mv.sprite, mv.sprite, mv.x + windup*2 + kick*4, mv.y - enterHop - fly, {
+        size:wide?.75:1,
         breathing:cueAge("art")<.67,
         flight: g.enemy==="dragon" ? 50*(g.exposed?progress:Math.max(0,1-cueAge("art")/.68)) : 0,
         leap: Math.sin(Math.PI * (enemyRush/.25)**2)*(g.enemy==="goblinKing" && cueAge("art")<.26 && g.enraged?1.62:1),
@@ -1862,14 +1865,13 @@ function render() {
       if(!shown&&mutation)ctx.restore();
     }
 
-    // ③ 伙伴小队（薇拉→艾琳→凯）
-    const comps = Array.isArray(combat.view.companions) ? combat.view.companions : [];
-    for (const c of comps) {
-      if(clean&&visitor()?.id!==c.id)continue;
+    // ③ 全体出战伙伴。经典模式保留原有的三名像素角色。
+    if(wide)drawTeam(ctx,state,combat.view,nowSec);
+    else for (const c of combat.view.companions) {
       const acting = c.anim && c.anim.name !== "idle";
       const prog = acting && c.anim.dur > 0 ? Math.sin((1 - c.anim.t / c.anim.dur) * Math.PI) : 0;
       const breath = Math.sin(c.clock * 3.8) * 0.02;
-      drawEntity(c.id, companionSpriteId(c), (clean?42:c.x) + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
+      drawEntity(c.id, companionSpriteId(c), c.x + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
         act: prog,actionPhase:acting ? 1-c.anim.t/c.anim.dur : 0,
         alpha: c.alpha ?? 1,
         scaleY: 1 + breath,
@@ -1891,8 +1893,8 @@ function render() {
       hTilt = -0.08;
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
-    if(!transformed(ctx,g,nowSec,hv.x*2+heroOffset,hAnim,hv.flash))drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
-      job:state.job,eq:state.equipped,eternal:state.eternal,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
+    if(!transformed(ctx,g,nowSec,hx,hAnim,hv.flash,heroSize))drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
+      size:heroSize,job:state.job,eq:state.equipped,eternal:state.eternal,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
       kneel:cueAge("down")<.42,cast:Math.min(cueAge("shield"),cueAge("warcry"))<.42,
       alpha: hv.alpha,
       flash: hv.flash,
@@ -1922,7 +1924,7 @@ function render() {
   if(!clean)paintProcs(ctx,g,hx);
   foreground(ctx,hx);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,false);
-  if(!clean&&!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,false);
+  if(!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,false);
   if(!debugScene&&combat.view.phase!=='heroDead')procession(ctx,state,g,nowSec,false);
   if(!clean)paintTechnique(ctx,hx,state,false,combat.view.hero.clock);
   special(ctx,hx,mouth);
@@ -1937,7 +1939,7 @@ function render() {
     ctx.fillStyle = `rgba(${fr},${fg},${fb},${s.toFixed(3)})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
-  finale(ctx,clean?{...g,eventId:''}:g,nowSec);
+  finale(ctx,clean?{...g,eventId:''}:g,nowSec,clean);
   if(!g.casting){
     drawHits(ctx,clean);
     if(hdBg&&!clean)receipt(ctx);

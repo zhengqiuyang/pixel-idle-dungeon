@@ -9,6 +9,7 @@ import {swords,gates,tier,mastery,swordSkin,aspects,bonds,bondLevel,linked,missi
 import {spells,perks,deck,allies,formation,slots,unitIds,lesson,grade,level} from './scrolls.js';
 import {paint as sprite} from './legion-art.js';
 import {tile} from './night-art.js';
+import {portrait} from './party-art.js';
 
 import {picture,realmPages} from './realm-ui.js';
 import {current,lands,status as worldStatus,reactions,worldOf} from './atlas.js';
@@ -30,7 +31,6 @@ function icon(i,sheet='legacy',n=4){
   return d;
 }
 const glyph=i=>i>=33?picture('runes',spells[i].icon):icon(spells[i].icon,'spells',6);
-const portrait=i=>i>=12?picture('crew'+Number(i>=24),i%12):i<3?icon(i+30,'spells',6):icon(i-3,'roster',3);
 let message='',expiry=0;
 export function announce(value){message=value;expiry=performance.now()+2700}
 export function mountNight(field,{state:s},modal,cityPane){
@@ -351,8 +351,8 @@ export function mountNight(field,{state:s},modal,cityPane){
             const ctx=display.getContext('2d');
             ctx.clearRect(0,0,820,240);
             const f=Math.min(1,(performance.now()-replay)/1250);
-            tile(ctx,'legacy',m.link>=0?8+m.link:13,112,120,140);
-            tile(ctx,'legacy',m.sword,235+f*225,75+40*f,137,-f*.75);
+            tile(ctx,m.link>=0?8+m.link:13,112,120,140);
+            tile(ctx,m.sword,235+f*225,75+40*f,137,-f*.75);
             ctx.textAlign='right';ctx.fillStyle='#ffdd91';ctx.font='bold 39px Georgia';
             if(f>.55)ctx.fillText(fmt(m.dmg),760,134);
             if(f<1&&display.isConnected&&replay)requestAnimationFrame(draw);

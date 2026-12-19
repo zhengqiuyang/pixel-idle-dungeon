@@ -1,21 +1,20 @@
-import {squad} from './eternity.js';
 import {realm,laws,swordSkin,bonds,tier} from './night.js';
 import {cueAge,cue} from './cinema.js';
 import {paint} from './legion-art.js';
 import {pool,sparks,streak,wave,still} from './vfx.js';
-import {allySprite,resonance} from './realm-art.js';
-import {spells} from './scrolls.js';
+import {resonance} from './realm-art.js';
+import {actor} from './eclipse.js';
+import {spells,lineup,allies,affinity} from './scrolls.js';
+import {tints} from './atlas.js';
+import {drawAlly} from './party-art.js';
 
 import {source} from './resources.js';
-const tiles={};
-if(typeof Image!=='undefined')for(const key of ['legacy','roster']){
-  tiles[key]=source('eternal/'+key);
-}
-export function tile(c,key,id,x,y,size,angle=0){
-  const img=tiles[key];
+const legacy=typeof Image!=='undefined'?source('eternal/legacy'):null;
+export function tile(c,id,x,y,size,angle=0){
+  const img=legacy;
   if(!img?.naturalWidth)return;
-  const n=key==='legacy'?4:3;
-  const cuts=key==='legacy'?[[0,313,627,941,1254],[0,314,623,936,1254]]:[[0,400,819,1254],[0,390,809,1254]];
+  const n=4;
+  const cuts=[[0,313,627,941,1254],[0,314,623,936,1254]];
   const col=id%n,row=Math.floor(id/n),[u,v]=cuts;
   c.save();c.translate(x,y);c.rotate(angle);
   c.drawImage(img,u[col]+3,v[row]+3,u[col+1]-u[col]-6,v[row+1]-v[row]-6,-size/2,-size/2,size,size);c.restore();
@@ -25,13 +24,14 @@ export function nightCue(type,p){
   if(type==='harmony'||type==='ancestral'){
     last={...p,type};cue('night');
   }
-  if(type==='assist'||type==='legion'||type==='companionSkill'){
+  if(type==='assist')cue('ally-'+p.ally);
+  if(type==='legion'){
     guest={...p,type};cue('guest');
   }
   if(p.reaction>=0||p.scroll>=105){fusion=p;cue('fusion')}
   if(type==='grimoire'){scroll=p;cue('scroll')}
 }
-export const visitor=()=>cueAge('night')<1?null:cueAge('guest')<.82?guest:null;
+const visitor=()=>cueAge('night')<1?null:cueAge('guest')<.82?guest:null;
 export function light(c,s,t){
   const {law,w}=realm(s.floor),color=laws[law]?.[2];
   if(still?.matches)t=0;
@@ -51,6 +51,45 @@ export function light(c,s,t){
   const fade=1-cueAge('night');
   if(fade>0){c.fillStyle='rgba(7,5,22,'+(.42*Math.sin(Math.PI*Math.sqrt(fade)))+')';c.fillRect(0,0,640,360)}
 }
+// Keep the deployed trio in formation. Original companions have pose
+// sheets, recruits use their own assist clocks, even on consecutive casts.
+const slots=[[],[131],[81,158],[50,113,176]];
+export function drawTeam(c,s,view,t){
+  const team=lineup(s),quiet=still?.matches;
+  for(const [slot,i] of team.entries()){
+    if(i<0)continue;
+    const [id,,,,,kind]=allies[i];
+    const x=slots[team.length][slot],y=slot===1?302:297;
+    const phase=quiet?0:t*3+i*2;
+    c.save();
+    if(i<3){
+      const unit=view.companions.find(a=>a.id===id),anim=unit?.anim;
+      const f=anim?.dur&&anim.name!=='idle'?1-anim.t/anim.dur:0;
+      const scale=i===1?.63:.68;
+      c.translate(x,y);c.scale(scale,scale);
+      c.translate(-[12,14,0][i],-300);
+      actor(c,id,0,300,t,{act:Math.sin(f*Math.PI),actionPhase:f,alpha:unit?.alpha,
+        aimX:(444-x)/scale,step:(365-x)/scale},0,0,Infinity);
+      c.restore();continue;
+    }
+    const u=Math.min(1,cueAge('ally-'+i)/.6);
+    const hit=u===1?0:Math.sin(u*Math.PI);
+    const color=tints[affinity[i]],support=['护盾','蓄能','治愈'].includes(kind);
+    const shift=quiet?0:hit*(support?4:14);
+    const py=y-(quiet?0:Math.max(0,Math.sin(phase))*1.4+hit*6);
+    pool(c,x,y,24,4,'#080412',.85);
+    if(hit)pool(c,x,y-32,48,49,color,hit*.6);
+    c.globalAlpha=view.phase==='heroDead'?.65:1;
+    drawAlly(c,i,x+shift,py,64);
+    if(hit&&!quiet){
+      const f=Math.min(1,u*1.75),end=support?265:444;
+      const px=x+20+(end-x-20)*f,boltY=y-41-Math.sin(f*Math.PI)*52;
+      pool(c,px,boltY,12,12,color,hit);
+      streak(c,px,boltY,-30,Math.cos(f*Math.PI)*15,1.6,color,hit);
+    }
+    c.restore();
+  }
+}
 export function procession(c,s,g,t,back){
   const e=s.eternal,a=s.echo,age=cueAge('night'),v=visitor(),quiet=still?.matches;
   if(quiet)t=0;
@@ -67,23 +106,7 @@ export function procession(c,s,g,t,back){
       pool(c,x,y,95,71,'#110f2c',.8*alpha);
       paint(c,i<4?'kings':'kings2',i%4*4+Math.max(0,form-1),x,y,cur?142:90,cur?142:90,alpha);
     }
-    if(v?.ally!=null){
-      c.save();c.globalAlpha=alpha;
-      const x=50+54*Math.sin(q*Math.PI);
-      pool(c,x,299,44,6,'#100a15',.72);
-      if(v.ally>=12)allySprite(c,v.ally,x,299-9*Math.sin(q*Math.PI),128);
-      else tile(c,'roster',v.ally-3,x,236-6*Math.sin(q*Math.PI),130,-.045*Math.sin(q*6));c.restore();
-    }
     return;
-  }
-  if(!cur&&v?.id==null&&v?.ally==null&&s.echo.focus){
-    const lead=squad(e,"pets")[0]??-1;
-    const pet=k&&!k.boss?k.i:lead;
-    if(pet>=0){
-      const jump=k&&!k.boss?Math.sin(q*Math.PI):0;
-      pool(c,85,299,26,4,'#050510',.68);
-      paint(c,pet<25?'familiars':'familiars2',pet%25,85+58*jump,273-29*jump-Math.abs(Math.sin(t*3))*3,56,56,1,-jump*.13,e.shiny[pet]?124:0);
-    }
   }
   if(cur){
     c.save();c.globalAlpha=alpha;
@@ -95,7 +118,7 @@ export function procession(c,s,g,t,back){
         const d=(i%2?1:-1)*Math.ceil(i/2)*23;
         streak(c,x+d,y-10,40,-128,2,color,.58);
       }
-      tile(c,'legacy',swordSkin(a),x,y,142,-.52);
+      tile(c,swordSkin(a),x,y,142,-.52);
     }else{
       for(let i=-1;i<=1;i++){
         const f=Math.min(1,q*3),x=150+287*f,y=136+99*f+i*14;

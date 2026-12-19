@@ -151,10 +151,10 @@ export function sovereign(c,g,x,y,t,leap,flash){
   if(!img)return false;
   const i=g.land,cell=rect('crowns',i);
   const width=[220,234,233,228,236,229,240,224,221,219,226,232][i];
-  const frame=[...cell,[319,310,322][Math.floor(i/4)],width];
+  const frame=[...cell,[319,310,322][Math.floor(i/4)],width*.82];
   const float=[0,4,6,9,10,11].includes(i);
   x-=leap*66;
-  shadow(c,x,y,width*.34);
+  shadow(c,x,y,frame[5]*.34);
   y-=leap*26+(float?8+Math.sin(t*3)*5:0);
   lastEnemy={key:g.enemy,img,frame,x,y};
   c.save();c.imageSmoothingEnabled=true;
@@ -184,7 +184,8 @@ const royals=[
 export function royal(c,index,x,y,t,leap=0,flash=0,id=''){
   const img=sheet('monarchs');
   if(!img)return false;
-  const frame=royals[index];
+  const frame=royals[index].slice();
+  frame[5]*=index===8?.74:.84;
   const air=[3,5,6].includes(index);
   const lift=(air?12+Math.sin(t*3)*6:0)+leap*20;
   x-=leap*72;
@@ -257,23 +258,25 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
       light(c,x,y-lift-70,55,'#ffcd69',.16+act*.32);
     }
     if(key==='kai'){
+      // Vault above the back line and descend at the point of contact.
+      lift=o.step?act*30+sin(PI*act)*123:act*13;
       if(act>.2){
         c.save();c.globalCompositeOperation='lighter';c.globalAlpha=act*.44;
         c.strokeStyle='#9c73fb';c.lineWidth=2;
         for(let i=0;i<4;i++){
           c.beginPath();c.moveTo(x,y-18+i*4);
-          c.quadraticCurveTo(x+80,y-18-i*12,x+act*190,y-45+i*7);
+          c.quadraticCurveTo(x+80,y-18-i*12-lift,x+act*(o.step??190),y-32-lift+i*7);
           c.stroke();
         }
         c.restore();
       }
-      x+=act*172;lift=act*13;
+      x+=act*(o.step??172);
     }
     if(key==='vera'){
       x+=12;
       lift=act*7;
       if(act>0){
-        const u=x+24+(440-x)*act, v=y-83-34*sin(PI*act);
+        const u=x+24+((o.aimX??464)-24-x)*act, v=y-83-34*sin(PI*act);
         light(c,u,v,18,'#41ffff',.72);
         c.fillStyle='#c4ffff';c.beginPath();c.arc(u,v,3,0,2*PI);c.fill();
       }
@@ -283,7 +286,7 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
     if(key==='imp')lift=6;
     if(!party.has(key)) {
       const leap=o.leap||0;
-      x+=18-leap*(key==='dragon'?66:103);
+      x+=(o.size<1?-12:18)-leap*(key==='dragon'?66:103);
       lift+=leap*12;
     }
     if(progress>.64 && !party.has(key)){
@@ -293,8 +296,12 @@ export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
     if(key==='dragon'||key==='golem')light(c,x,y-76,110,'#ff480c',.26);
 
   }
+  if(o.size<1){
+    // Snapshot and shadow use the same reduced frame as the live enemy.
+    frame=frame.slice();frame[5]*=o.size;
+  }
   if(!hero && !party.has(key) && !o.minion)lastEnemy={key,img,frame,x,y:y-lift};
-  shadow(c,x,300,frame[5]*.31);
+  if(!o.airborne)shadow(c,x,300,frame[5]*.31);
   if(hero&&o.eq&&!o.down)regalia(c,'knight',o.eq,equipmentForm(o.eq).tier,x,y-lift,t);
   draw(c,img,frame,x,y-lift,o.flash);
   c.restore();

@@ -2,6 +2,7 @@ import {source,available,load,parallel,background} from './resources.js';
 import {current,goals} from './atlas.js';
 import {squad,rank} from './eternity.js';
 import {unitIds} from './scrolls.js';
+import {allyFrames} from './party-art.js';
 
 // Resolve after offline settlement. An imported save can start in any realm,
 // on a sovereign, with any job, party, transformed familiar or set of wings.
@@ -25,7 +26,7 @@ export function firstScene(s,debug=null,classic=[]){
   for(const i of squad(s.eternal,'souls'))keys.add('eternal/kings'+(i<4?'':'2'));
   // Automatic formation can change the active trio during combat.init.
   unitIds.forEach((id,i)=>{
-    if(s.party.unlocked[id])keys.add(i<3?'eclipse/court':i<12?'eternal/roster':i<24?'atlas/crew0':'atlas/crew1');
+    if(s.party.unlocked[id])keys.add(allyFrames[i].key);
   });
   return [...keys];
 }
@@ -101,7 +102,7 @@ export function reveal(){
     veil.inert=true;
     window.setTimeout(()=>veil.remove(),440);
     const priority=['atlas/realm0','atlas/realm1','atlas/realm2','atlas/crowns','eclipse/monarchs',
-      'eclipse/court','eclipse/coil','eclipse/rush','eclipse/prepare','eclipse/release','atlas/crew0','atlas/crew1'];
+      'eclipse/court','eclipse/coil','eclipse/rush','eclipse/prepare','eclipse/release','eternal/roster','atlas/crew0','atlas/crew1'];
     for(const key of priority)source(key);
     background(priority);
   }));

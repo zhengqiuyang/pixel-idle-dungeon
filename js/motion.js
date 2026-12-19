@@ -68,7 +68,7 @@ export function motion(c,x,y,t,o,parry,regalia,tier,downTime){
   const id=o.job;
   if(!images[id]?.naturalWidth||!images.wounds.naturalWidth)return null;
   const a=o.anim, p=parry<.4?parry/.4:a?.name==='atk'?1-a.t/a.dur:-1;
-  let pose=[0,1,2,3,2,1][Math.floor(t*5.4)%6],lift=0,sheet=id;
+  let pose=[0,1,2,3,2,1][Math.floor(t*5.4)%6],lift=0,sheet=id,afterimage=false;
   if(o.down||a?.name==='hurt'){
     sheet='wounds';
     pose=4*roster.indexOf(id)+(o.down?Math.min(3,Math.floor(downTime*6)):a.t>a.dur*.5?0:1);
@@ -79,7 +79,9 @@ export function motion(c,x,y,t,o,parry,regalia,tier,downTime){
     const q=p<contact?p*.5/contact:.5+(p-contact)*.5/(1-contact);
     pose=8+Math.min(7,Math.floor(q*8));
     const step=Math.sin(Math.PI*q)**2;
-    x+=step*({knight:111,reaver:120,oracle:24,shade:157})[id];
+    // Dash to weapon reach in world space, independently of sprite scale.
+    x+=step*(o.size<1?({knight:376,reaver:379,oracle:x+24,shade:400})[id]-x:
+      ({knight:111,reaver:120,oracle:24,shade:157})[id]);
     if(id==='reaver')lift=19*Math.sin(Math.min(1,q*2)*Math.PI);
     if(id==='oracle')lift=21*step;
     if(a?.name==='atk'&&a.ultimate&&parry>=.4&&images.finisher.naturalWidth&&q>=.12&&q<.86){
@@ -89,14 +91,18 @@ export function motion(c,x,y,t,o,parry,regalia,tier,downTime){
       if(id==='knight'||id==='shade')lift=59*Math.sin(Math.PI*Math.min(1,(q-.12)/.5));
       if(id==='oracle')lift=38*step;
     }
-    if(id==='shade'&&q>.22&&q<.78){
-      c.save();c.globalAlpha=.22;
-      frame(c,sheet,pose,x-51,y,122);c.globalAlpha=.11;frame(c,sheet,pose,x-98,y,122);c.restore();
-    }
+    afterimage=id==='shade'&&q>.22&&q<.78;
   }else if(o.run)pose=4+Math.floor(t*11)%4;
   else if(o.cast)pose=10;
   if(id==='oracle'&&!o.down)lift+=8+Math.sin(t*3)*3;
   c.save();c.globalAlpha=o.alpha??1;
+  if(o.size){
+    c.translate(x,y);c.scale(o.size,o.size);c.translate(-x,-y);
+  }
+  if(afterimage){
+    c.save();c.globalAlpha=.22;
+    frame(c,sheet,pose,x-51,y,122);c.globalAlpha=.11;frame(c,sheet,pose,x-98,y,122);c.restore();
+  }
   c.fillStyle='#030310a8';c.beginPath();c.ellipse(x,300,42,5,0,0,Math.PI*2);c.fill();
   if(!o.down&&o.eternal&&!o.eternal.small&&rank(o.eternal)>=3)mantle(c,o.eternal,id,x,y-lift,t,rank(o.eternal));
   if(!o.down)regalia(c,id,o.eq,tier,x,y-lift,t);
@@ -112,5 +118,5 @@ export function motion(c,x,y,t,o,parry,regalia,tier,downTime){
   }
   frame(c,sheet,pose,x,y-lift,id==='shade'?121:id==='reaver'?133:130,1,o.flash>0);
   c.restore();
-  return {x,lift};
+  return {x,lift:lift*(o.size??1)};
 }

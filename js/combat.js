@@ -138,7 +138,9 @@ let hooks = null;    // { onEvent(type, payload) }
 import {chapter,chapters} from './chapters.js';
 // Front target owns the guard clock. Rear enemies keep their own health and attack timers.
 let ranks=[], eventId='', casting=0, awake=0, spiritJob='', readyTime=0;
-const lanes=[[543,288],[364,287],[509,192],[589,213],[387,199],[597,302]];
+// Keep splash and volley anchors on the same rank as their visible actors.
+// Normal waves use the two ground slots, raids add air support and a vanguard.
+const lanes=[[515,293],[587,301],[527,208],[594,192],[454,193],[367,298]];
 function reserve(data,i){
   const [x,y]=lanes[i];
   if(y<240){

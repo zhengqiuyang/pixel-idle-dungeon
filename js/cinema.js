@@ -179,7 +179,12 @@ export function number(text,color,crit,heal){
   labels.push({text,color,crit,heal,lane:lane??same[0].lane,t:0});
 }
 // Status effects add light only. They never draw their own character.
-export function ward(c,x,t,lift=0,rage=0){
+export function ward(c,x,t,lift=0,rage=0,size=1){
+  c.save();c.translate(x,300-lift);c.scale(size,size);c.translate(-x,lift-300);
+  drawWard(c,x,t,lift,rage);
+  c.restore();
+}
+function drawWard(c,x,t,lift,rage){
   if(rage>0){
     const p=still?.matches?0:t;
     for(let i=0;i<9;i++){

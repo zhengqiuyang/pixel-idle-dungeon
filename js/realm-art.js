@@ -32,13 +32,6 @@ export function scenery(c,g,t,dx,dy){
   }
   c.restore();return true;
 }
-export function allySprite(c,i,x,y,scale){
-  const key='crew'+Number(i>=24),img=sheet(key);
-  if(!img)return;
-  const [u,v,w,h]=rect(key,i%12);
-  c.imageSmoothingEnabled=true;
-  c.drawImage(img,u,v,w,h,x-scale/2,y-scale*.97*h/w,scale,scale*h/w);
-}
 const sigils=[5,27,10,28,3,23,6,31,27,26,4,9];
 export function resonance(c,p,t){
   if(t>=.62)return;

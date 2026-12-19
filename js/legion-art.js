@@ -128,6 +128,8 @@ export function mantle(c,e,id,x,y,t,level){
   paint(c,'regalia',wing%4,x-11,y-94+sin(phase*3)*3,span,span*.66,.92,0,e.wing<0?0:Math.floor(wing/4)*47);
 }
 
+// Pets stand in the gaps between the deployed adventurers.
+const petSlots=[[175,60,116],[203,65,168],[213,41,119],[214,80,144]];
 export function drawLegion(c,s,x,clock,anim,back){
   const e=s.eternal,t=still?.matches?0:clock;
   if(!e)return;
@@ -142,8 +144,9 @@ export function drawLegion(c,s,x,clock,anim,back){
     }
   }
   for(const key of ['souls','pets']){
-    const boss=key==='souls',ids=squad(e,key);
-    ids.forEach((id,i)=>{
+    const boss=key==='souls';
+    if(boss?s.echo.focus:back)continue;
+    squad(e,key).forEach((id,i)=>{
       if(e.small&&i>0)return;
       const tier=boss?stage(e.souls[id]):petRank(e.pets[id]);
       const age=cueAge('host-'+key+id);
@@ -156,19 +159,18 @@ export function drawLegion(c,s,x,clock,anim,back){
           pool(c,xx,yy,size*.7,size*.7,'#0d051a',.64);
           paint(c,id<4?'kings':'kings2',(id%4)*4+tier-1,xx,yy,size,size,.97,.12*attack);
         }else if(!e.small)discharge(c,xx+26,yy,zone,age,true);
-      }else if(!back){
-        const pos=[169,108,54][i]-(s.party.active.length?0:9);
-        const xx=pos+attack*(100+i*15)+4*sin(t*2+i);
-        const size=43+tier*3;
-        const yy=306-size*.5-Math.abs(sin(t*3+i))*5-attack*43;
-        pool(c,xx,300,26,5,'#050510',.8);
-        if(e.shiny[id])pool(c,xx,yy,36,34,color,.64);
-        paint(c,id<25?'familiars':'familiars2',id%25,xx,yy,size,size,1,-.16*attack,e.shiny[id]?124:0);
-        if(!e.small)discharge(c,xx+14,yy,zone,age,false);
+      }else{
+        const pos=petSlots[s.party.active.length][i];
+        const xx=pos+attack*24,size=(i?25:34)+tier;
+        const yy=306-size*.5-Math.abs(sin(t*3+i))*2-attack*16;
+        pool(c,pos,305,size*.52,3,'#050510',.74);
+        if(e.shiny[id])pool(c,xx,yy,size*.7,size*.68,color,.64);
+        paint(c,id<25?'familiars':'familiars2',id%25,xx,yy,size,size,1,-.13*attack,e.shiny[id]?124:0);
+        if(!s.echo.focus&&!e.small)discharge(c,xx+14,yy,zone,age,false);
       }
     });
   }
-  if(!back&&level>0&&cueAge('ascension')<1){
+  if(!back&&!s.echo.focus&&level>0&&cueAge('ascension')<1){
     wave(c,x,297,cueAge('ascension'),'#ffe594',159);
   }
   c.restore();

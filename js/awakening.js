@@ -14,15 +14,16 @@ const poses={
   oracle:[[0,302,193,457,88,450],[193,302,373,457,283,449],[377,302,627,457,477,449]],
   shade:[[0,459,188,627,84,607],[194,459,369,627,275,607],[372,459,627,627,472,607]]
 };
-export function transformed(c,g,t,x,anim,flash){
+export function transformed(c,g,t,x,anim,flash,size=1){
   if(!g.awake||!spirits.naturalWidth)return false;
   const p=anim.name==='atk'?1-anim.t/anim.dur:0;
   const job=g.spiritJob,frame=p>0?(p<.35?1:2):0;
   const [l,top,r,b,ax,ay]=poses[job][frame];
   const y=job==='oracle'?286+sin(t*4)*5:300;
   c.save();
+  c.translate(x,300);c.scale(size,size);c.translate(-x,-300);
   c.fillStyle='#09071699';c.beginPath();c.ellipse(x,300,52,6,0,0,2*PI);c.fill();
-  c.translate(x+(anim.name==='hurt'?-9:0)+sin(p*PI)*(job==='shade'?128:54),y);
+  c.translate(x+(anim.name==='hurt'?-9:0)+sin(p*PI)*(job==='shade'?128:84)/size,y);
   c.scale(.98,.98);
   c.imageSmoothingEnabled=true;
   c.shadowColor=forms[job][3];c.shadowBlur=flash>0?24:8;
@@ -62,31 +63,35 @@ function word(c,x,y,label,color,size=14){
   c.lineWidth=3;c.strokeStyle='#10091c';c.strokeText(label,x,y);
   c.fillStyle=color;c.fillText(label,x,y);
 }
-export function army(c,g,t,advance){
+export function army(c,g,t,advance,clean=false){
   if(g.eventId==='cache')royal(c,8,331,297,t);
   for(const unit of g.ranks){
     c.save();
     const fly=unit.y<240;
-    const rush=unit.timer>2.64?sin((2.9-unit.timer)*PI/.26):0;
-    const x=unit.x+advance+unit.flash*36,y=unit.y+(fly?4*sin(t*5+unit.x):0);
+    const rush=!reduce.matches&&unit.timer>2.64&&unit.timer<=2.9?sin((2.9-unit.timer)*PI/.26):0;
+    const x=unit.x+advance+unit.flash*25,y=unit.y+(fly&&!reduce.matches?4*sin(t*5+unit.x):0);
     c.translate(x,y);
-    c.scale(fly?.59:.76,fly?.59:.76);
+    const size=fly?.56:.62;
+    c.scale(size,size);
     c.translate(-18,-300);
-    actor(c,unit.data.id,0,300,t,{minion:true,leap:rush*.5,flash:unit.flash>.13?1:0},0,1-unit.timer/2.9,Infinity);
+    actor(c,unit.data.id,0,300,t,{minion:true,airborne:fly,leap:rush*.5,flash:unit.flash>.13?1:0},0,1-unit.timer/2.9,Infinity);
     c.restore();
+    if(clean)continue;
     c.fillStyle='#130d18';c.fillRect(x-21,y+1,42,5);
     c.fillStyle=unit.data.isElite?'#ffd66d':'#ef5658';
     c.fillRect(x-20,y+2,40*unit.hp/unit.data.hp,3);
   }
 }
-export function aura(c,g,t,x){
+export function aura(c,g,t,x,size=1){
   if(!g.awake)return;
+  c.save();c.translate(x,300);c.scale(size,size);c.translate(-x,-300);
   const job=g.spiritJob,phase=reduce.matches?0:t;
   const pulse=.71+.1*sin(phase*3);
   if(job==='knight')stamp(c,1,x-17,205,288,180,pulse);
   if(job==='reaver')stamp(c,5,x-24,215,177,195,pulse);
   if(job==='oracle')stamp(c,10,x,199,161,161,pulse,phase*.29);
   if(job==='shade')stamp(c,14,x-16,219,183,183,pulse,-phase*.42);
+  c.restore();
 }
 function cutIn(c,g){
   const job=g.spiritJob,[name,art,,color]=forms[job],i=Object.keys(forms).indexOf(job);
@@ -112,7 +117,7 @@ function cutIn(c,g){
   word(c,175,24,art,'#fff9dd',44);
   c.restore();
 }
-export function finale(c,g,t){
+export function finale(c,g,t,clean=false){
   c.save();
   if(g.eventId&&!g.casting){
     const [name,hint]=encounters[g.eventId];
@@ -133,7 +138,7 @@ export function finale(c,g,t){
       if(e.dead)sparks(c,x,y-35,a*.65,hues[0],11,.65,x,true);
       // Equal area hits are counted by the primary label. Unequal splash
       // still gets one local number per target.
-      if(e.full){c.restore();continue}
+      if(e.full||clean){c.restore();continue}
       const px=x+(x<450?-27:18),py=y-39-(reduce.matches?0:a*38);
       c.globalAlpha*=.9;
       c.translate(px,py);c.scale(Math.min(1,6/String(e.dmg).length),1);
