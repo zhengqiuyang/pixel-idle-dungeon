@@ -62,7 +62,7 @@ function load(key){
   image.src=new URL('../assets/eternal/'+key+'.webp',import.meta.url);
 }
 if(typeof Image!=='undefined')Object.keys(cuts).forEach(load);
-function paint(c,key,i,x,y,w,h,alpha=1,angle=0,hue=0){
+export function paint(c,key,i,x,y,w,h,alpha=1,angle=0,hue=0){
   const tile=pages[key]?.[i];
   if(!tile||alpha<=0)return;
   c.save();c.translate(x,y);c.rotate(angle);c.imageSmoothingEnabled=true;
@@ -70,6 +70,7 @@ function paint(c,key,i,x,y,w,h,alpha=1,angle=0,hue=0){
   if(hue)c.filter='hue-rotate('+hue+'deg)';
   c.drawImage(tile,-w/2,-h/2,w,h);
   c.restore();
+  return true;
 }
 function insignia(c,e,job,x,t,anim){
   const level=rank(e),tone=hues[job],swing=anim.name==='atk'?sin(Math.PI*anim.t/anim.dur):0;

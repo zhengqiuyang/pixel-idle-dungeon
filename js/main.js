@@ -677,6 +677,8 @@ function shake(sec) {
 // ---------------------------------------------------------------------------
 import { depth } from './data.js';
 import { expedition, snapshot } from './pilot.js';
+import {nightCue,light,procession,visitor} from './night-art.js';
+import {announce} from './night-ui.js';
 import { drawLegion } from './legion-art.js';
 import { paintTechnique } from './technique-art.js';
 import { soundLegion, soundTechnique } from './audio.js';
@@ -714,6 +716,16 @@ let guardUI,crown;
 let enemyRush=0;
 function handleEvent(type, p) {
   pilot.event(type,p);
+  if(type==='learned'||type==='bladeRise'||type==='imprint'){
+    const label=(type==='learned'?'习得战技':type==='imprint'?'突破世界':'神兵进化')+' · '+p.name;
+    addLog(label);
+    if(crown?.scene==='battle'){announce(label);sfx.inlay()}
+  }
+  if(crown?.scene==='battle'){
+    nightCue(type,p);
+    if(type==='harmony')soundLegion(p.unit);
+    if(type==='ancestral')sfx.awaken();
+  }
   if(type==='discovery'){
     addLog((p.key==='realm'?'突破境界':p.key==='egg'?'发现':p.key==='done'?'远征':p.new?'首次收录':'进化')+' · '+p.name);
     if(p.key==='realm'||p.key==='souls'){
@@ -743,7 +755,7 @@ function handleEvent(type, p) {
     if(type==='drop')addLog('获得装备 · '+p.item.name);
     return;
   }
-  battleEvent(type,p);
+  if(!state.echo.focus||!['splash','volley'].includes(type))battleEvent(type,p);
   if(type==='invasion')addLog(encounters[p.id].join(' · '));
   if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
   if(type==='plunder')addLog('截获宝袋，获得三件装备！');
@@ -916,7 +928,8 @@ function handleEvent(type, p) {
       if(!p.oracle||classic)spawnFx(slowedFx, { x: combat.MONSTER_X, y: combat.GROUND_Y }, { transient: 1.6 });
       break;
 
-    case "lifesteal": // 吸血/治疗飘字（+N，绿色；combat 已过滤零治疗）
+    case "lifesteal":
+      if(state.echo.focus)break; // 吸血/治疗飘字（+N，绿色；combat 已过滤零治疗）
       spawnFx(damageNumber, {
         x: combat.HERO_X, y: combat.GROUND_Y - 8, text: `+${Math.round(Number(p.amount) || 0)}`,
         palette: PAL_HEAL,
@@ -1253,7 +1266,7 @@ const actions = {
     state.party.unlocked[id] = true;
     state.party.levels[id] = Math.max(1, Math.floor(Number(state.party.levels[id]) || 1));
     if (!Array.isArray(state.party.active)) state.party.active = [];
-    if (state.party.active.length < 3 && !state.party.active.includes(id)) {
+    if (state.tome.rotate && state.party.active.length < 3 && !state.party.active.includes(id)) {
       state.party.active.push(id);
     }
     const capKey = "companion" + id.charAt(0).toUpperCase() + id.slice(1);
@@ -1266,7 +1279,7 @@ const actions = {
     return true;
   },
 
-  deployCompanion(id) {
+  deployCompanion(id,auto=false) {
     const def = COMPANIONS[id];
     if (!def || !state.party || !state.party.unlocked[id]) return false;
     if (!Array.isArray(state.party.active)) state.party.active = [];
@@ -1277,6 +1290,7 @@ const actions = {
       return false;
     }
     state.party.active.push(id);
+    if(!auto)state.tome.rotate=false;
     computeDerived(state);
     saveGame(state);
     sfx.click();
@@ -1291,6 +1305,7 @@ const actions = {
     const idx = state.party.active.indexOf(id);
     if (idx < 0) return false;
     state.party.active.splice(idx, 1);
+    state.tome.rotate=false;
     computeDerived(state);
     saveGame(state);
     sfx.click();
@@ -1737,7 +1752,8 @@ function render() {
   const hdBg = !classic;
   const g=combat.guardState();
   const { blaze: fire, progress, warcry } = g;
-  const heroOffset = debugScene || combat.view.companions?.length ? 34 : 0;
+  const clean=state.echo.focus&&!debugScene;
+  const heroOffset=clean?-14:debugScene||combat.view.companions?.length?34:0;
   if (hdBg) {
     const travel = camX + (scrolling ? TILE * (1 - (1 - scrollT) ** 2) : 0);
     const floor = debugScene?.floor || state.floor;
@@ -1757,12 +1773,14 @@ function render() {
   }
 
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
+  light(ctx,state,nowSec);
   const hx=220+(classic?0:heroOffset);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,true);
-  if(!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,true);
-  paintTechnique(ctx,hx,state,true,combat.view.hero.clock);
+  if(!clean&&!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,true);
+  if(!debugScene&&combat.view.phase!=='heroDead')procession(ctx,state,g,nowSec,true);
+  if(!clean)paintTechnique(ctx,hx,state,true,combat.view.hero.clock);
   behind(ctx,nowSec,fire,hx-220);
-  retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
+  if(!clean)retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
   aura(ctx,g,nowSec,220+heroOffset);
   let usedFallback = false;
   fallbackFrame.color.fill(0);
@@ -1814,13 +1832,13 @@ function render() {
     // ② 怪物（PNG 走入跳跃 + 受击闪白，无 PNG 时回退 sprites.js）
     if(hdBg)ritual(ctx,g,nowSec);
     const mv = combat.view.monster;
-    if(mv.visible)army(ctx,g,nowSec,mv.x*2-450);
+    if(mv.visible&&!clean)army(ctx,g,nowSec,mv.x*2-450);
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
-      const shown=(g.boss||g.thief)&&royal(ctx,g.thief?7:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
+      const shown=(g.boss||g.thief)&&royal(ctx,g.thief?7:g.enraged&&g.twin!=null?g.twin:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
       if(shown&&g.enemy==='dragon')mouth=[mv.x*2-86,211];
       const mutation=g.wild%4;
       if(!shown&&mutation){
@@ -1843,10 +1861,11 @@ function render() {
     // ③ 伙伴小队（薇拉→艾琳→凯）
     const comps = Array.isArray(combat.view.companions) ? combat.view.companions : [];
     for (const c of comps) {
+      if(clean&&visitor()?.id!==c.id)continue;
       const acting = c.anim && c.anim.name !== "idle";
       const prog = acting && c.anim.dur > 0 ? Math.sin((1 - c.anim.t / c.anim.dur) * Math.PI) : 0;
       const breath = Math.sin(c.clock * 3.8) * 0.02;
-      drawEntity(c.id, companionSpriteId(c), c.x + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
+      drawEntity(c.id, companionSpriteId(c), (clean?42:c.x) + prog * (c.id === "kai" ? 8 : 3), c.y - prog * 2, {
         act: prog,actionPhase:acting ? 1-c.anim.t/c.anim.dur : 0,
         alpha: c.alpha ?? 1,
         scaleY: 1 + breath,
@@ -1896,15 +1915,16 @@ function render() {
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(fxCanvas,dx,dy,VIEW_W,VIEW_H);
   }
-  paintProcs(ctx,g,hx);
+  if(!clean)paintProcs(ctx,g,hx);
   foreground(ctx,hx);
   if(hdBg)drawArts(ctx,state,hx,g,combat.view.hero.anim,false);
-  if(!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,false);
-  paintTechnique(ctx,hx,state,false,combat.view.hero.clock);
+  if(!clean&&!debugScene&&combat.view.phase!=='heroDead')drawLegion(ctx,state,hx,combat.view.hero.clock,combat.view.hero.anim,false);
+  if(!debugScene&&combat.view.phase!=='heroDead')procession(ctx,state,g,nowSec,false);
+  if(!clean)paintTechnique(ctx,hx,state,false,combat.view.hero.clock);
   special(ctx,hx,mouth);
   ctx.restore();
-  stageHUD(ctx,g);
-  if(!classic&&!debugScene)drawCharge(ctx,state,g);
+  if(!clean)stageHUD(ctx,g);
+  if(!classic&&!debugScene&&!clean)drawCharge(ctx,state,g);
 
   // ⑥ 换层雾色过渡：整屏向主题 fogColor 的正弦薄雾（0.5s，中段最浓）
   if (sweepT > 0) {
@@ -1913,11 +1933,11 @@ function render() {
     ctx.fillStyle = `rgba(${fr},${fg},${fb},${s.toFixed(3)})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
-  finale(ctx,g,nowSec);
+  finale(ctx,clean?{...g,eventId:''}:g,nowSec);
   if(!g.casting){
-    drawHits(ctx);
-    if(hdBg)receipt(ctx);
-    drawDrop(ctx);
+    drawHits(ctx,clean);
+    if(hdBg&&!clean)receipt(ctx);
+    if(!clean)drawDrop(ctx);
   }
 }
 

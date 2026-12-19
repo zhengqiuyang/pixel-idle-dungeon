@@ -53,6 +53,7 @@ export const yieldOre=it=>[2,4,8,16][it.rarity]+(it.plus||0)*2;
 export function recycle(s,it){
   if(!s.forge||s.forge.recycle<=it.rarity||protectedItem(it))return false;
   s.forge.ore+=yieldOre(it);
+  if(s.echo)s.echo.essence+=yieldOre(it);
   return true;
 }
 export function cost(it){

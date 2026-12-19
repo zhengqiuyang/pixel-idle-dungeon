@@ -189,7 +189,7 @@ export function mountCrown(s,actions,afterStart){
       started=true;actions.markIntroSeen();afterStart();
     }
   };
-  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','永 恒 征 途'),
+  menu.append(node('div','seal'),node('div','kicker','E M B E R　 A B Y S S'),node('h1','','余烬深渊'),node('h2','','永 夜 回 响'),
     btn('进入王城',()=>begin('city'),'enter-city'),
     btn('',()=>begin('battle'),'quick-start'),node('p'));
   layer.append(menu);
@@ -220,6 +220,7 @@ export function mountCrown(s,actions,afterStart){
     ['tavern','猎魔人酒馆',32,31,()=>openCityPane('party')],
     ['castle','王庭议事厅',53,21,restore],
     ['gems','星辉工坊',71,36,()=>forge('gems')],
+    ['hall','收藏殿堂',54,49,()=>document.querySelector('[data-night="5"]').click()],
     ['gate','深渊之门',89,27,()=>begin('battle')]
   ];
   for(const [id,name,x,y,fn] of visits){

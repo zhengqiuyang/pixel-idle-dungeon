@@ -64,6 +64,8 @@ import { UNIQUE_FLAVOR } from "./narrative.js";
 // skills.js 的 bondMods(state) 为战斗层羁绊词条（吸血/减伤/爆伤/灼烧/护盾），
 // 离线修习只按起手技能的解锁状态结算。
 import { fresh, power } from './eternity.js';
+import {library,unitIds,recruit} from './scrolls.js';
+import { legacy,factors } from './night.js';
 import { awayMarch } from './away.js';
 import { skillUnlocked } from './skills.js';
 import { relicMods, talentMods } from "./relics.js";
@@ -72,7 +74,7 @@ import {build,cleanPaths,discover,sets} from './builds.js';
 import { cleanPractice, mastery, pilotSettings, schools, moves } from './techniques.js';
 import { jobId, jobs } from "./jobs.js";
 const SLOTS = ["weapon", "head", "armor", "trinket"];
-const PARTY_MEMBERS = ["vera", "irene", "kai"];
+const PARTY_MEMBERS = unitIds;
 const SKILL_IDS = ["crack", "shield", "warcry"];
 const RELIC_TAGS_VALID = new Set(["crit", "dot", "survive", "economy"]);
 // M3 副词条合法键集合（key 必须 ∈ data.AFFIXES；value 与遗物/天赋词条同语义，
@@ -113,7 +115,7 @@ export function newGame() {
     prestigeCount: 0,
     bestFloor: 1,
     talents: {},
-    pilot:pilotSettings(), practice:{}, eternal:fresh(),
+    pilot:pilotSettings(), practice:{}, eternal:fresh(),echo:legacy(),tome:library(),
     skills: { crack: 0, shield: 0, warcry: 0 },
     party: {
       unlocked: { vera: false, irene: false, kai: false },
@@ -250,7 +252,7 @@ function sanitizeParty(raw) {
   if (Array.isArray(raw.active)) {
     for (const v of raw.active) {
       const id = cleanId(v, 32);
-      if (id && PARTY_MEMBERS.includes(id) && out.unlocked[id] && !out.active.includes(id)) {
+      if (id && PARTY_MEMBERS.includes(id) && out.unlocked[id] && out.active.length<3 && !out.active.includes(id)) {
         out.active.push(id);
       }
     }
@@ -413,6 +415,9 @@ export function sanitizeState(raw) {
   // Legacy saves know the total kills, but never tracked the chapter or breed.
   // Honour that history as glory without inventing encounters or loot.
   s.eternal=fresh(raw.eternal||{kills:s.stats.kills,bosses:s.stats.bossKills,nextHunt:s.stats.kills+400});
+  s.echo=legacy(raw.echo,s.stats,s.bestFloor);
+  s.tome=library(raw.tome);
+  recruit(s);
   s.forge=cleanForge(raw.forge);
   s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
   s.spirit=toNum(raw.spirit,0,0,100);
@@ -569,8 +574,9 @@ export function computeDerived(state) {
   if(b.bolt||b.blade)critPts+=8;
   if(b.raven>=2)critPts+=10;
   const resonance = (1 + mastery(state).bonus * .01) * (1 + power(state.eternal) * .01);
-  h.atk = Math.max(1, Math.round(atk * job.force * resonance));
-  h.maxHp = Math.max(1, Math.round(maxHp * resonance));
+  const [blade,ward]=factors(state);
+  h.atk = Math.max(1, Math.round(atk * job.force * resonance * blade));
+  h.maxHp = Math.max(1, Math.round(maxHp * resonance * ward));
   h.def = Math.max(0, Math.round(def * 10) / 10);
   // 封顶含「上限提升量」词条：critBreak 每级 critCap 0.02 = 暴击上限 +2 百分点；
   // aspdBreak 每级 aspdCap 0.05 = 攻速上限 +0.05 倍/秒（relics.js 文件头约定 2）
@@ -714,6 +720,7 @@ export function grantOffline(state, elapsedSec) {
   computeDerived(state);
   state.hero.hpNow = state.hero.maxHp;
   summary.atk=state.hero.atk;
+  summary.night.essence=state.echo.essence;
 
   return {
     summary,minutes: Math.max(1, Math.round(capped / 60)),
@@ -776,6 +783,7 @@ export function performPrestige(state) {
 
   // 重置本轮进度
   state.floor = state.frontier = startFloor;
+  if(state.echo)Object.assign(state.echo,{run:0,gifts:Array(7).fill(0),fails:0,train:0,reason:-1});
   state.spirit=0;
   state.killsOnFloor = 0;
   state.gold = 0;

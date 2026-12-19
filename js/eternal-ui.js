@@ -30,7 +30,7 @@ function title(key,i){
   if(key==='champion')return chNames[i];
   return label(key,i);
 }
-function art(key,i,tier=1){
+export function art(key,i,tier=1){
   const a=el('span','et-art');
   let image='treasures',id=0,n=6,rows=6,angle=0;
   switch(key){
@@ -149,7 +149,7 @@ function gallery(s,save,initial){
         key==='pets'?[1,3,10,30,100][petRank(current)]:current?null:1;
       if(target||focused)options.append(btn(focused?'取消追踪':'追踪获取',()=>{
         if(focused){delete e.goal;e.mode='smart'}
-        else {track(e,key,i,target);s.pilot.enabled=true;s.stayFloor=false}
+        else {s.tome.teach=-1;track(e,key,i,target);s.pilot.enabled=true;s.stayFloor=false}
         save();refresh(true);
       },'et-hunt'));
     }
@@ -231,12 +231,16 @@ function objectives(s,save){
     book:'前往已开放区域中缺少生灵、幻宠和神器最多的章节。',
     artifact:'优先探索神器空缺最多的章节。图鉴中可指定单件神器。',
     soul:'挑战碎片最少的已开放首领。可在首领图鉴指定对象。',
-    gold:'反复清理前线附近的普通层，避开首领战。'
+    gold:'反复清理前线附近的普通层，避开首领战。',
+    bond:'追寻已指定共鸣的缺失材料，集齐后推层修习。',
+    forge:'讨伐最近已通过的首领积攒剑魂，定期冲层。',
+    study:'从战技库指定卷轴可自动前往产出地。'
   };
-  const icons=[16,0,12,11,20,6];
+  const icons=[16,0,12,11,20,6,14,4,18];
   const buttons=Object.keys(plans).map((mode,i)=>{
     const b=btn('',()=>{
       e.mode=mode;delete e.goal;delete e.returning;
+      if(mode!=='study')s.tome.teach=-1;
       s.pilot.enabled=true;s.stayFloor=false;save();refresh();
     });
     b.dataset.plan=mode;
@@ -303,10 +307,10 @@ export function mountEternal(battlefield,{state:s,pilot},openModal){
   const level=entry('realm',0,art('realm',0));
   const archive=entry('book',3,art('artifact',12));
   const route=entry('auto',4,art('artifact',10));
-  const zoom=btn('放大',()=>{
-    const on=document.body.classList.toggle('theater');
-    show(zoom,on?'还原':'放大');toggle(zoom,on);
-    if(on)window.scrollTo(0,0);
+  const zoom=btn('沉浸',()=>{
+    if(!s.echo)return;
+    s.echo.focus=true;save();
+    document.body.classList.add('focused');window.scrollTo(0,0);
   },'map-open et-zoom');
   document.querySelector('.chapter-title').append(zoom);
   const notice=el('div','et-note');notice.setAttribute('role','status');frame.append(notice);
@@ -359,6 +363,12 @@ export function homecoming(summary){
     card.append(art(key,i,key==='souls'?stage(count):1),el('small','',name));
     row.append(card);
   });
+  if(summary.night){
+    const a=start.night,b=summary.night;
+    block.append(el('p','et-help','剑魂 +'+(b.essence-a.essence)+'　·　神兵精通 '+a.level+' → '+b.level+
+      '　·　界印 +'+(b.seals-a.seals)+'　·　新战技 '+(b.pages-a.pages)+'　·　新共鸣 '+(b.bonds-a.bonds)));
+    if(summary.record)block.append(el('b','','离线最高首领　'+summary.record.floor+' 层 · 估算用时 '+(summary.record.ms/1000).toFixed(1)+' 秒'));
+  }
   block.append(headline,el('b','','讨伐首领 '+bosses+' 次　·　新增收藏 '+(book.total-start.book.total)),row);
   return block;
 }

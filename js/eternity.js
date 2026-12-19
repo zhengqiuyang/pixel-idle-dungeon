@@ -6,7 +6,7 @@ import {MOB_ROSTER,BALANCE} from './data.js';
 export const realms=['凡人','勇者','英雄','传奇','神话','半神','真神','古神','创世神','永恒'];
 export const gates=[0,60,360,1800,5400,21600,86400,345600,1209600,5184000];
 export const changes=['启程','武器附魔','浮游兵装','职业光翼','星辉领域','神环降临','诸神化身','星陨天象','神兵列阵','永恒星海'];
-export const plans={smart:'自主远征',push:'极限推层',book:'补全图鉴',artifact:'神器猎人',soul:'首领追猎',gold:'资源积累'};
+export const plans={smart:'自主远征',push:'极限推层',book:'补全图鉴',artifact:'神器猎人',soul:'首领追猎',gold:'资源积累',bond:'共鸣培养',forge:'神兵修行',study:'战技寻卷'};
 export const tones=['#82f5cf','#c4f984','#ff9259','#81eaff','#ff829e','#ffe7a3','#cc98ff','#ffe08f'];
 export const patrons=[...chapters.map(c=>c.boss),'九霄天龙'];
 export const stages=['幼体','战将','王者','神临'];
@@ -136,7 +136,7 @@ export function variant(s,m){
     m.gold*=v+1;
   }
 }
-export function credit(s,m,notify=()=>{}){
+export function credit(s,m,notify=()=>{},hint){
   const e=s.eternal,z=chapter(s.floor).i;
   if(!e)return;
   const before=rank(e),n=++e.zone[z];
@@ -144,6 +144,7 @@ export function credit(s,m,notify=()=>{}){
   function earn(key,i,amount=1){
     const last=e[key][i];
     e[key][i]+=amount;
+    if(last&&s.echo&&antiqueNames[key])s.echo.essence+=6;
     const change=key==='souls'?stage(e[key][i])>stage(last):key==='pets'?petRank(e[key][i])>petRank(last):!last;
     if(change)notify({key,i,name:label(key,i),count:e[key][i],new:!last});
   }
@@ -155,7 +156,8 @@ export function credit(s,m,notify=()=>{}){
       if(e.souls.slice(0,7).every(v=>v>=10))earn('souls',7,e.souls[7]?1:10);
     }
   }else if(m.wild!=null)earn('wild',m.wild);
-  const goal=e.goal&&region(e.goal.key,e.goal.i)===z?e.goal:null;
+  const target=e.goal||hint;
+  const goal=target&&region(target.key,target.i)===z?target:null;
   if(e.egg!==-1){
     if(--e.hatch<=0){
       const i=e.egg;

@@ -52,6 +52,7 @@ import {
   BOSS_ROSTER,
   AFFIXES,
 } from './data.js';
+import {mountNight} from './night-ui.js';
 import { mountEternal,homecoming } from './eternal-ui.js';
 import { mountPilot } from './expedition-ui.js';
 import { mountSkills, skillArt } from './skillbar.js';
@@ -421,6 +422,7 @@ function buildShell() {
   R.skills = mountSkills(dock, C, {openModal,closeModal,addLog});
   R.pilot = mountPilot(stage,dock,C,openModal);
   R.eternal=mountEternal(stage,C,openModal);
+  R.night=mountNight(stage,C,openModal,openCityPane);
 
   const panel = need(mainArea, 'panel', 'aside', 'panel px-frame');
   panel.innerHTML = '';
@@ -683,7 +685,9 @@ function buildPanel(panel) {
   bondSec.appendChild(el('h3', 'sec-title', '羁绊'));
   R.bondList = el('div', 'bond-list');
   bondSec.appendChild(R.bondList);
-  paneParty.append(emberLine, R.partyCards, bondSec);
+  const extended=el('button','btn','十二人编队 · 战技传授　›');
+  extended.onclick=()=>R.night.open(2);
+  paneParty.append(extended,emberLine, R.partyCards, bondSec);
   R.paneParty = paneParty;
 
   // —— 面板④ 远征：本轮遗物 + 自动偏好 + 待选计数 + 初火祭坛 + 凯旋回城 ——
@@ -1191,7 +1195,7 @@ function updateHud() {
 
   R.skills.update(H.skills);
   R.pilot.update(H.next);
-  R.eternal();
+  R.eternal();R.night();
 
   // —— 右上角角标（待选遗物 xN / 深渊奇遇 xN） ——
   const pendingRelics = Array.isArray(s.pendingRelics) ? s.pendingRelics.length : 0;

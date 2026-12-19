@@ -23,7 +23,7 @@ export function describeHit(type,p){
   const title=p.unit?p.unit.spell:move&&!p.echo?(p.resonant?`共鸣 · ${move.name}`:move.name):p.double?'二重暴击':type==='nova'?'觉醒':p.proc==='phoenix'?'凤凰涅槃':p.proc==='wall'?'不死壁垒':p.ultimate?jobs[p.job].art:p.finisher?"十连终结":p.breach?'破绽':crit?(p.counter?'反击暴击':'暴击'):p.counter?'反击':p.skillId==='crack'?'重斩':'';
   // A killing blow removes its target immediately, so never postpone its feedback.
   const delay = p.fatal||move||p.unit ? 0 : (p.counter || p.breach) ? .15 : party ? .11 : p.contact ?? (direct && !p.skillId ? .08 : 0);
-  return {technique:p.technique,echo:p.echo,nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
+  return {highlight:type==='harmony'||type==='ancestral',technique:p.technique,echo:p.echo,nova:type==='nova',amount:p.dmg,targets:p.targets||1,job:p.job,skillId:p.skillId,ultimate:p.ultimate,finisher:p.finisher,power,accent,title,crit,party,tick,direct,delay,age:0};
 }
 export function queueHit(type,p){
   // Resolve outstanding hits before the target disappears.
@@ -46,12 +46,12 @@ export function advanceHits(dt,onContact){
   }
   // A signature keeps its lane and its sound even if a companion finishes
   // the same enemy. Group short volleys of secondary damage by source.
-  const priority=h=>(h.ultimate?8:0)+(h.finisher?4:0)+(h.direct?2:0)+h.power;
+  const priority=h=>(h.highlight?12:0)+(h.ultimate?8:0)+(h.finisher?4:0)+(h.direct?2:0)+h.power;
   arrived.sort((a,b)=>priority(b)-priority(a));
   let burstShown=false;
   const sounded=new Set();
   for(const hit of arrived){
-    const important=hit.ultimate||hit.finisher||hit.title==='觉醒';
+    const important=hit.highlight||hit.ultimate||hit.finisher||hit.title==='觉醒';
     const lanes=important?[0,1,2]:hit.direct?[1,2,3,4]:[3,4,2,1];
     if(!hit.direct&&!important&&!hit.title){
       const batch=active.find(a=>!a.direct&&!a.title&&a.age<.15&&a.party===hit.party&&a.tick===hit.tick&&a.accent===hit.accent&&a.targets===hit.targets);
@@ -89,14 +89,15 @@ function burst(c,h){
 // The central impact and the lower arc of the swing stay free of captions.
 const lanes=[[309,153],[472,152],[574,185],[379,195],[539,265]];
 function caption(c,h){
-  const [x,y]=lanes[h.lane],t=h.age;
+  const [x,y]=h.focus?[300,108]:lanes[h.lane],t=h.age;
   const big=h.power>.7;
   const primary=h.lane===0||h.direct;
   const fade=primary?.76:.59;
   if(t>=fade)return;
   const pop=reduced?.matches?1:1+(.24+h.power*.42)*Math.exp(-t*16)*Math.cos(t*32);
   const size=primary?16+Math.round(h.power*20):13+Math.round(h.power*11);
-  const text=String(h.amount)+(h.crit?'!':'');
+  const amount=h.focus&&h.amount>=1e5?(h.amount>=1e8?(h.amount/1e8).toFixed(1)+'亿':(h.amount/1e4).toFixed(1)+'万'):String(h.amount);
+  const text=amount+(h.crit?'!':'');
   c.save();
   c.globalAlpha=clamp((fade-t)*5)*(primary?1:.88);
   const rise=reduced?.matches?0:1-(1-clamp(t/.75))**2;
@@ -128,7 +129,22 @@ function caption(c,h){
   }
   c.restore();
 }
-export function drawHits(c){
+export function drawHits(c,focus=false){
+  if(focus){
+    if(!active.length)return;
+    const rank=h=>(h.highlight?8:h.ultimate?6:h.finisher?4:h.crit?2:0)+h.power-h.age;
+    const hero=active.reduce((a,h)=>rank(a)>rank(h)?a:h);
+    const chosen={...hero,lane:0,focus:true};
+    if(!hero.highlight&&!hero.ultimate&&!hero.crit){
+      const recent=active.filter(h=>Math.abs(h.age-hero.age)<.23);
+      chosen.amount=recent.reduce((n,h)=>n+h.amount,0);
+      if(recent.length>1){chosen.title='合击';chosen.targets=1}
+      chosen.power=Math.min(.6,chosen.power);
+    }
+    if(hero.burst&&!hero.highlight)burst(c,hero);
+    caption(c,chosen);
+    return;
+  }
   for(const h of active)if(h.burst)burst(c,h);
   for(const h of active)caption(c,h);
 }

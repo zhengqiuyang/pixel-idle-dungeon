@@ -6,6 +6,7 @@ import { COMPANIONS, companionUpgradeCost } from './skills.js';
 import { RELICS } from './relics.js';
 import { EVENTS } from './narrative.js';
 import { census,rank } from './eternity.js';
+import {stalled} from './night.js';
 import { mastery, spiritNames } from './techniques.js';
 
 const weights={
@@ -51,14 +52,14 @@ function grow(s,actions,record){
   const saving=p.party&&!roster.unlocked.vera&&s.stats.bossKills>0;
   if(p.party){
     const free=Object.keys(COMPANIONS).find(id=>roster.unlocked[id]&&!roster.active.includes(id));
-    if(free&&roster.active.length<3&&actions.deployCompanion(free))record('伙伴上阵',COMPANIONS[free].name);
+    if(s.tome.rotate&&free&&roster.active.length<3&&actions.deployCompanion(free,true))record('伙伴上阵',COMPANIONS[free].name);
     if(saving&&s.gold-p.reserve>=cost&&actions.recruitCompanion('vera'))record('招募伙伴',COMPANIONS.vera.name);
     if(p.embers){
       const missing=['irene','kai'].find(id=>!roster.unlocked[id]);
       if(missing){
         if(s.embers>=COMPANIONS[missing].unlock.cost&&actions.recruitCompanion(missing))record('招募伙伴',COMPANIONS[missing].name);
       }else{
-        const id=roster.active.slice().sort((a,b)=>roster.levels[a]-roster.levels[b])[0];
+        const id=roster.active.filter(id=>COMPANIONS[id]).sort((a,b)=>roster.levels[a]-roster.levels[b])[0];
         if(id&&s.embers>=companionUpgradeCost(roster.levels[id])&&actions.upgradeCompanion(id))record('伙伴升级',COMPANIONS[id].name);
       }
     }
@@ -132,6 +133,10 @@ export function expedition(s,combat,actions,baseline,log){
         }
       }
       if(type==='down')fallen++;
+      if(type==='bossFail')record('首领超时','自动修习神兵后再战');
+      if(type==='learned')record('习得战技',p.name);
+      if(type==='harmony')record('万灵共鸣',p.unit.spell);
+      if(type==='bladeRise')record('传世神兵',p.name);
       if(type==='kill'||type==='flankKill')fallen=0;
       if(type==='technique'){
         lastMove={...p,at:seconds};
@@ -166,6 +171,7 @@ export function expedition(s,combat,actions,baseline,log){
         let target=s.floor-1;
         if(target%BALANCE.BOSS_EVERY===0)target--;
         if(actions.travel(target)){
+          stalled(s,true);
           fallen=0;
           record('回撤整备','第 '+target+' 层重新推进');
           log('自动回撤 · 第 '+target+' 层积累资源后再战');
