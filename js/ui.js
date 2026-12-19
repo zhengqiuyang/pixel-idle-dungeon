@@ -372,7 +372,11 @@ function buildShell() {
   for(let i=0;i<BALANCE.MONSTERS_PER_FLOOR;i++)R.trail.append(el('i'));
   const journey=el('div','journey');
   journey.append(R.trail,R.floorProg);
-  floorBox.append(R.floorVal,journey);
+  const mapButton=el('button','map-open','世界地图');
+  mapButton.onclick=()=>openModal('深渊觉醒 · 世界地图',worldMap(C.state));
+  const heading=el('div','chapter-title');
+  heading.append(R.floorVal,mapButton);
+  floorBox.append(heading,journey);
   R.sound=need(top,'sound','button','sound');
   R.sound.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/><path class="silent" d="M16 10l5 5m0-5-5 5"/></svg>';
   R.sound.onclick=()=>R.muteCheck.click();
@@ -1476,6 +1480,8 @@ function renderJobs(s){
   R.jobInfo.replaceChildren(el('strong','',job.art+'  ·  每第四次普攻'),
     el('div','',job.detail),
     el('small','','攻击 ×'+job.force+'　攻速 ×'+job.speed+'　转职保留装备'));
+  const [title,power,details]=awakenings[id];
+  R.jobInfo.append(el('strong','',title+' · '+power),el('div','',details+'。觉醒后普攻增强 65%，持续 7 秒。'));
   Array.from(R.forms.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(R.preview==null?0:shown+1))));
   R.jobRank.textContent='实装 · '+forms[tier]+'  '+points+' 点。装备值 4 点耀银，10 点神铸。普通至传说每件 1 至 4 点，暗金一件 10 点。';
 }
@@ -1969,6 +1975,65 @@ export function addLog(text) {
 // ---------------------------------------------------------------------------
 // 弹窗
 // ---------------------------------------------------------------------------
+
+import {chapters,chapter,trophies,forms as awakenings} from './chapters.js';
+function worldMap(s){
+  const root=el('div','atlas');
+  const map=el('div','atlas-land');
+  const panel=el('section','atlas-info');
+  let cycle=Math.floor((s.floor-1)/35)*35;
+  const pager=el('div','atlas-pager');
+  const prev=el('button','btn','‹ 上一轮'),next=el('button','btn','下一轮 ›'),round=el('strong');
+  prev.onclick=()=>{cycle-=35;render()};
+  next.onclick=()=>{cycle+=35;render()};
+  pager.append(prev,round,next);
+  const route=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  route.setAttribute('viewBox','0 0 1000 562');
+  const trail=document.createElementNS(route.namespaceURI,'polyline');
+  trail.setAttribute('points',chapters.map(c=>[c.x*10,c.y*5.62].join(',')).join(' '));
+  route.append(trail);map.append(route);
+  let selected=chapter(s.floor),sig;
+  const pins=chapters.map(c=>{
+    const pin=el('button','map-pin');
+    pin.append(el('b','',String(c.i+1)),el('span','',c.name));
+    pin.style.left=c.x+'%';pin.style.top=c.y+'%';
+    pin.onclick=()=>{selected=c;render()};
+    map.append(pin);return pin;
+  });
+  const stamp=()=>[s.floor,s.frontier].join('/');
+  function render(){
+    sig=stamp();
+    pager.hidden=s.frontier<=35;
+    round.textContent='第 '+(cycle/35+1)+' 轮';
+    prev.disabled=cycle<35;
+    next.disabled=cycle+35>=s.frontier;
+    const c=selected,from=cycle+c.i*5+1,end=from+4;
+    pins.forEach((p,i)=>{
+      p.classList.toggle('locked',cycle+i*5>=s.frontier);
+      p.classList.toggle('here',cycle+i*5<s.floor&&s.floor<=cycle+i*5+5);
+      p.setAttribute('aria-pressed',String(c.i===i));
+    });
+    const info=el('div','atlas-story');
+    info.append(el('strong','','第 '+(c.i+1)+' 章　'+c.name+'　·　'+from+'–'+end+' 层'),el('p','',c.lore),el('b','','首领　'+c.boss+'　·　'+c.moves.join(' / ')));
+    info.append(el('p','', '专属暗金 · '+trophies[c.i].name+'　掉率 12%'));
+    const controls=el('div','atlas-controls');
+    const destination=Math.min(end,s.frontier);
+    const reached=s.frontier>=from;
+    const here=s.floor>=from&&s.floor<=end;
+    const go=el('button','btn btn-primary',!reached?'第 '+from+' 层解锁':here?'继续战斗':'前往第 '+destination+' 层');
+    go.disabled=!reached;
+    go.onclick=()=>{
+      if(here){closeModal();return}
+      if(!go.dataset.confirm){go.dataset.confirm='1';go.textContent='放弃本层进度并出发';return}
+      if(act('travel',destination))closeModal();else go.textContent='复活或觉醒结束后重试';
+    };
+    controls.append(el('span','',s.frontier>end?'已通关':here?'当前进度 · 第 '+s.floor+' 层':reached?'已探索':'尚未抵达'),go);
+    panel.replaceChildren(info,controls);
+  }
+  root.refresh=()=>{if(stamp()!==sig)render()};
+  root.append(pager,map,panel,el('p','atlas-help','每五层挑战一位首领，七章后进入下一轮。可传送至本次轮回已探索的章节，轮回后重新解锁。'));
+  render();return root;
+}
 
 function openModal(title, bodyNode) {
   R.mTitle.textContent = title;

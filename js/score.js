@@ -10,18 +10,24 @@ const melody=[
   [74,0,81,0,0,79,76,0],[77,0,74,0,72,0,69,0],
   [70,0,67,0,62,0,65,0],[64,0,69,0,73,0,0,0]
 ];
+// A different arpeggio and rhythm for each region, over the shared eight bars.
+const motifs=[
+  [0,-1,-1,2,-1,-1,1,-1],[1,-1,3,2,-1,3,-1,4],[0,0,-1,1,0,-1,2,1],
+  [4,-1,3,-1,2,-1,-1,3],[1,-1,2,3,-1,1,2,-1],[3,4,3,2,1,2,3,4],[0,-1,3,-1,-1,2,1,0]
+];
 const hz=n=>440*2**((n-69)/12);
 export function score(){
   let next=0,step=0,intensity=0;
   return (now,g,play)=>{
-    const target=g.boss?(g.enraged?3:2):g.elite?1:0;
+    const target=g.awake>0?4:g.boss?(g.enraged?3:2):g.elite?1:0;
     if(next<now)next=now+.012;
     while(next<now+.12){
       intensity+=Math.sign(target-intensity)*Math.min(.36,Math.abs(target-intensity));
       const beat=step%8,bar=Math.floor(step/8)%8;
       const chord=chords[bar], pulse=30/(84+12*intensity);
       const note=(n,level,length,attack=.012,type='triangle',delay=0,ratio=1)=>{
-        const f=hz(n)*ratio;
+        const shift=[0,3,-2,5,-5,7,-4][g.zone||0];
+        const f=hz(n+shift)*ratio;
         play(next+delay,length,level,f,f,type,attack);
       };
       if(!beat){
@@ -31,6 +37,8 @@ export function score(){
         }
         note(chord[0],.24,pulse*10,.08,'sine');
       }
+      const zone=g.zone||0,index=motifs[zone][beat];
+      if(index>=0)note(chord[index]+(zone===3||zone===5?12:0),.057,pulse*2,.012,'sine');
       const lead=melody[bar][beat];
       if(lead){
         note(lead,.116,1.35);

@@ -134,6 +134,7 @@ const cues={
   heal: ['party',.34,k=>k.chord([523,659,784],.072,.12)],
   respawn: ['battle',.5,k=>k.chord([294,440,587,880],.105,.15)],
   coin: ['rewards',.15,k=>{k.ring(1046,.111);k.ring(1318,.088,.057)}],
+  transform:['battle',.6,k=>{k.impact(0,1);k.wind(.04,1.3);k.chord([147,220,294,440,587,880,1174],.092,.14);k.wind(.66,1.6);k.impact(.86,1.4)}],
   epic: ['rewards',.35,k=>{k.wind(0,.7);k.chord([554,830,1109,1661],.066,.14)}],
   legend: ['rewards',.45,k=>{k.impact(.04,1);k.chord([330,494,659,988,1318],.074,.19);k.ring(1568,.15,.39)}],
   relic: ['rewards',.7,k=>{k.wind(0,1);k.play(0,.75,.38,147,48,'triangle',.08);k.impact(.29,1.3);k.chord([196,294,392,494,587,784,988],.089,.18);k.ring(1175,.2,.66);k.ring(1568,.17,.88)}],

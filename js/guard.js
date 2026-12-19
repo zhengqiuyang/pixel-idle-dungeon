@@ -1,4 +1,6 @@
-import { guardState, counter } from "./combat.js";
+import {forms} from './chapters.js';
+import {saveGame} from './state.js';
+import { guardState, counter, awaken } from "./combat.js";
 import { BALANCE, monsterFor } from "./data.js";
 
 export function mountGuard(state) {
@@ -17,6 +19,13 @@ export function mountGuard(state) {
   }
   charge.title = "勇者和伙伴每十次直击追加勇者攻击力 240% 的伤害，并清除护卫。";
   renderStance();
+  const bar=document.createElement('div');
+  bar.id='spirit';
+  const cast=document.createElement('button'),mode=document.createElement('button');
+  mode.onclick=()=>{state.autoSpirit=!state.autoSpirit;saveGame(state)};
+  cast.onclick=awaken;
+  bar.append(cast,mode);
+  byId('stage-frame').append(bar);
   stance.onclick = () => { mend = !mend; renderStance(); };
   const strike = () => {
     if (byId("modal-overlay").classList.contains("hidden")) counter(mend ? "mend" : "strike");
@@ -34,6 +43,14 @@ export function mountGuard(state) {
   return {
     update() {
       const g = guardState();
+      const job=forms[g.awake||g.casting?g.spiritJob:state.job];
+      bar.style.setProperty('--tone',job[3]);
+      bar.style.setProperty('--fill',(g.awake?g.awake/7*100:state.spirit)+'%');
+      bar.classList.toggle('charged',state.spirit>=100);
+      cast.disabled=!g.active||!!g.casting||!!g.awake||state.spirit<100;
+      cast.title=job[0]+' · '+job[2];
+      text(cast,g.casting?job[1]:g.awake?job[0]+' '+Math.ceil(g.awake)+'s':state.spirit>=100?job[1]+' ✦':'觉醒 '+Math.floor(state.spirit)+'%');
+      text(mode,state.autoSpirit?'自动':'手动');
       if (floor !== state.floor || enraged !== g.enraged) {
         enraged = g.enraged;
         floor = state.floor;
@@ -44,12 +61,12 @@ export function mountGuard(state) {
       needle.style.left = g.progress * 100 + "%";
       panel.classList.toggle("ready", g.ready);
       panel.classList.toggle("spent", !!g.attempted);
-      signal.hidden = !g.ready && !(g.exposed && !g.attempted);
+      signal.hidden = !!g.casting||(!g.ready && !(g.exposed && !g.attempted));
       text(signal, g.exposed ? (g.ready ? "破绽！" : "即将露出破绽") : "！");
       panel.classList.toggle("exposed", !!g.exposed);
       text(cue, !g.active ? "自动远征中" : g.attempted ? "本次已失手" :
         g.exposed ? (g.ready ? "破绽！立即反击" : "破绽 · 额外削血 5%") : g.ready ? "现在反击！" : "指针进金区时反击");
-      text(charge, (g.blaze ? "普攻×2 " + Math.ceil(g.blaze) + "s " : "觉醒 ") +
+      text(charge, (g.blaze ? "普攻×2 " + Math.ceil(g.blaze) + "s " : "反击 ") +
         "◆".repeat(g.sparks) + "◇".repeat(3 - g.sparks));
     },
     flash(label, kind) {

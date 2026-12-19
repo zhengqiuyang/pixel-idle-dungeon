@@ -117,12 +117,15 @@ export const MOB_ROSTER = [
   { id: "ghost",    name: "幽灵",     sprite: "ghost"    },
 ];
 
-export const BOSS_ROSTER = [
+import {chapters,chapter,trophies} from "./chapters.js";
+const bosses = [
   { id: "goblinKing", name: "哥布林王",   sprite: "goblinKing" },
   { id: "boneLord",   name: "骸骨领主",   sprite: "boneLord"   },
   { id: "golem",      name: "深渊魔像",   sprite: "golem"      },
   { id: "dragon",     name: "暗影幼龙",   sprite: "dragon"     },
 ];
+
+export const BOSS_ROSTER=chapters.map(c=>({id:c.id,name:c.boss,sprite:bosses.find(b=>b.id===c.id)?.sprite||"goblinKing"}));
 
 /** 绘制层需要准备的全部怪物像素图 id */
 export const ALL_SPRITE_IDS = [...MOB_ROSTER, ...BOSS_ROSTER].map((m) => m.sprite);
@@ -161,7 +164,7 @@ export function monsterFor(floor, index) {
       tags: [],
     };
   }
-  const mob = MOB_ROSTER[(f - 1 + i) % MOB_ROSTER.length];
+  const mob = MOB_ROSTER[chapter(f).mobs[(f-1+i)%4]];
   const m = { id: mob.id, name: mob.name, sprite: mob.sprite, ...base, isBoss: false, isElite: false, tags: [] };
   if (f >= BALANCE.ELITE_FLOOR && Math.random() < BALANCE.ELITE_CHANCE) {
     m.isElite = true;
@@ -176,10 +179,7 @@ export function monsterFor(floor, index) {
 // ---------------------------------------------------------------------------
 // 层名：每 5 层一个主题循环；Boss 层加「·Boss」后缀（与 themes.js 1:1 对齐）
 // ---------------------------------------------------------------------------
-export const FLOOR_THEMES = [
-  "荒废地窖", "蛛巢回廊", "熔岩隧道", "冰霜监牢",
-  "暗影圣所", "腐烂苗床", "雷霆囚笼", "余烬王座",
-];
+export const FLOOR_THEMES = chapters.map(c=>c.name);
 
 export function floorName(floor) {
   const f = Math.max(1, Math.floor(Number(floor) || 1));
@@ -274,7 +274,7 @@ export function rollAffixes(rarity) {
 }
 
 // ---------------------------------------------------------------------------
-// 传说暗金（M3 刷宝）：17 件，id 与 narrative.UNIQUE_FLAVOR 的键完全一致
+// 传说暗金（M3 刷宝）：17 件常规暗金和 7 件章节暗金，id 与 narrative.UNIQUE_FLAVOR 的键完全一致
 // （ui.js flavorOf 按 item.uniqueId → UNIQUE_FLAVOR 渲染暗金风味小字与微光）。
 // baseStats 为第 1 层口径的固定基准（= 部位基准 × UNIQUE_STAT_MULT(6)，高于
 // 传说 4.5）；rollItem 落地时按层数缩放（武器/防具 ITEM_FLOOR_GROWTH、饰品
@@ -305,7 +305,7 @@ export function rollAffixes(rarity) {
 //     cheatDeath      致命伤时原地满血复活 value 次（每场 Boss 战限 1 次，战斗层计数）
 // ---------------------------------------------------------------------------
 import {sets,relics as mythics} from './builds.js';
-export const UNIQUES = [
+const commonUniques = [
   ...mythics.map(([id,name,slot,baseStats])=>({id,name,slot,baseStats,hooks:[]})),
   {
     id: "thunderDawn", name: "雷霆破晓", slot: "weapon",
@@ -399,6 +399,8 @@ export const UNIQUES = [
   },
 ];
 
+export const UNIQUES=[...commonUniques,...trophies];
+
 /** 按 uniqueId 取暗金定义（战斗层查 hooks、UI 查名称/风味）；未收录返回 null */
 export function uniqueById(id) {
   return UNIQUES.find((u) => u.id === id) || null;
@@ -451,8 +453,8 @@ function buildStats(slot, mult, f, variance) {
 }
 
 /** 暗金落地：baseStats × 层数缩放（无浮动）、售价 ×UNIQUE_VALUE_MULT、affixes 恒空 */
-export function rollUniqueItem(f) {
-  const u = UNIQUES[Math.floor(Math.random() * UNIQUES.length)];
+export function rollUniqueItem(f,trophy=false) {
+  const u=trophy?trophies[chapter(f).i]:commonUniques[Math.floor(Math.random()*commonUniques.length)];
   const scale = Math.pow(u.slot === "trinket" ? ITEM_TRINKET_FLOOR_GROWTH : ITEM_FLOOR_GROWTH, f - 1);
   const stats = {};
   for (const [k, v] of Object.entries(u.baseStats)) {

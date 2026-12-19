@@ -58,7 +58,9 @@ import { COMPANIONS, companionUpgradeCost, syncHeroSkillUnlocks } from "./skills
 import { RELICS, rollRelicChoices } from "./relics.js";
 import { EVENTS, MILESTONE_TEXTS } from "./narrative.js";
 import { initAssets, getBg, getSprite, drawAssetSprite } from "./assets.js";
-import { arena, actor } from "./eclipse.js";
+import {battleEvent,army,finale,resetBattle,aura,transformed} from './awakening.js';
+import {encounters,forms as ascensions} from './chapters.js';
+import { arena, actor, royal } from "./eclipse.js";
 import { knight } from "./knight.js";
 import { landscape } from "./landscape.js";
 import { cue, cueAge, resetCues, advanceCues, behind, foreground, companion, ward, shield, number } from "./cinema.js";
@@ -701,6 +703,12 @@ const PAL_HEAL = ["#04140a", "#0c3a1c", "#145a2c", "#1c8a3e", "#2ab855", "#5ce88
 let guardUI;
 let enemyRush=0;
 function handleEvent(type, p) {
+  battleEvent(type,p);
+  if(type==='invasion')addLog(encounters[p.id].join(' · '));
+  if(type==='escaped')addLog('宝藏哥布林逃走了，守卫接手战斗。');
+  if(type==='plunder')addLog('截获宝袋，获得三件装备！');
+  if(type==='transcend'){sfx.transform();addLog(ascensions[p.job].slice(0,2).join(' · '))}
+  if(type==='unleash'){cue('finish');sfx[p.job]();sfx.awaken()}
   stageEvent(type,p);
   flourish(type,p);
   if(type==="enemyStrike") enemyRush=.25;
@@ -987,6 +995,15 @@ import { drawArts,drawCharge } from './regalia.js';
 
 import {learn,sets,discover} from './builds.js';
 const actions = {
+  travel(floor){
+    if(!Number.isInteger(floor)||floor<1||floor>state.frontier||combat.guardState().casting||combat.view.phase==="heroDead")return false;
+    state.floor=floor;state.killsOnFloor=0;state.stayFloor=false;
+    resetCues();clearHits();resetStage();resetLoot();resetBattle();
+    combat.init(state,hooks);
+    saveGame(state);refreshUI();sfx.omen();
+    addLog('远征 · '+floorName(floor)+' 第 '+floor+' 层');
+    return true;
+  },
   learnPath(key){
     if(!learn(state,key))return;
     computeDerived(state);
@@ -1001,7 +1018,7 @@ const actions = {
     saveGame(state);
   },
   changeJob(id){
-    if(!Object.hasOwn(jobs,id)||state.job===id)return;
+    if(!Object.hasOwn(jobs,id)||state.job===id||combat.guardState().casting)return;
     state.job=id;
     computeDerived(state);
     if(combat.view.phase==='heroDead')state.hero.hpNow=0;
@@ -1131,7 +1148,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 导入档同样按等级推进技能解锁（含数字形态升级）
     setMuted(!!state.muted);
-    resetCues(); clearHits(); resetStage(); resetLoot();
+    resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
     combat.init(state, hooks); // 战斗运行时按新档重开
     saveGame(state);
     refreshUI();
@@ -1143,7 +1160,7 @@ const actions = {
     computeDerived(state);
     syncHeroSkillUnlocks(state); // 新档技能记录升级为细化形态（1 级全未解锁）
     setMuted(false);
-    resetCues(); clearHits(); resetStage(); resetLoot();
+    resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
     combat.init(state, hooks);
     saveGame(state);
     refreshUI();
@@ -1376,8 +1393,9 @@ const actions = {
         const step = Math.max(1, Math.floor(Number(eff.value) || 1));
         state.floor = Math.max(1, Math.floor(Number(state.floor) || 1)) + step;
         state.killsOnFloor = 0;
+        state.frontier=Math.max(state.floor,state.frontier||1);
         state.bestFloor = Math.max(state.bestFloor || 1, state.floor);
-        resetCues(); clearHits(); resetStage(); resetLoot();
+        resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
         combat.init(state, hooks);
         sfx.levelup();
         outcome = `跃迁至第 ${state.floor} 层 · ${floorName(state.floor)}`;
@@ -1413,7 +1431,7 @@ const actions = {
       `第 ${sum.prestigeCount} 次凯旋：自第 ${sum.prevFloor} 层携回 ${sum.embersGained} 灵魂余烬（保留 ${sum.keptItems} 件装备）`,
     );
     syncHeroSkillUnlocks(state);
-    resetCues(); clearHits(); resetStage(); resetLoot();
+    resetCues(); clearHits(); resetStage(); resetLoot(); resetBattle();
     combat.init(state, hooks);
     themedFloor = state.floor;
     applyTheme(themeForFloor(state.floor), true);
@@ -1675,6 +1693,7 @@ function render() {
   // 准备回退帧缓冲（仅当某个实体暂无 PNG 资源时才绘制并叠加）
   behind(ctx,nowSec,fire,classic ? 0 : heroOffset);
   retinue(ctx,state,g,nowSec,220+(classic?0:heroOffset));
+  aura(ctx,g,nowSec,220+heroOffset);
   let usedFallback = false;
   fallbackFrame.color.fill(0);
   fallbackFrame.light.fill(0);
@@ -1725,12 +1744,15 @@ function render() {
     // ② 怪物（PNG 走入跳跃 + 受击闪白，无 PNG 时回退 sprites.js）
     if(hdBg)ritual(ctx,g,nowSec);
     const mv = combat.view.monster;
+    if(mv.visible)army(ctx,g,nowSec,mv.x*2-450);
     if (mv.visible) {
       const enterHop = combat.view.phase === "enter" ? Math.abs(Math.sin(nowSec * 12)) * 4 : 0;
       const breath = Math.sin(nowSec * 3.4 + 1.2) * 0.022;
       const windup = Math.max(0,(progress-.65)/.35);
       const fly = /bat|ghost|imp|dragon/.test(mv.sprite) ? 5 + 3*Math.sin(nowSec*5) : 0;
-      drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
+      const shown=(g.boss||g.thief)&&royal(ctx,g.thief?7:g.zone,mv.x*2+kick*11,300-enterHop,nowSec,Math.sin(Math.PI*enemyRush/.25),kick>.3?1:0,g.enemy);
+      if(shown&&g.enemy==='dragon')mouth=[mv.x*2-86,211];
+      if(!shown)drawEntity(mv.sprite, mv.sprite, mv.x + windup*4 + kick*8, mv.y - enterHop - fly, {
         breathing:cueAge("art")<.67,
         flight: g.enemy==="dragon" ? 50*(g.exposed?progress:Math.max(0,1-cueAge("art")/.68)) : 0,
         leap: Math.sin(Math.PI * (enemyRush/.25)**2)*(g.enemy==="goblinKing" && cueAge("art")<.26 && g.enraged?1.62:1),
@@ -1770,7 +1792,7 @@ function render() {
       hTilt = -0.08;
     }
     const hBreath = Math.sin(hv.clock * 3.8) * 0.02;
-    drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
+    if(!transformed(ctx,g,nowSec,hv.x*2+heroOffset,hAnim,hv.flash))drawEntity("hero", heroId, hv.x + (hdBg ? 0 : hDx), hv.y + hDy, {
       job:state.job,eq:state.equipped,charge:g.charge,anim: hAnim,run:combat.view.phase==="enter",down:combat.view.phase==="heroDead",
       kneel:cueAge("down")<.42,cast:Math.min(cueAge("shield"),cueAge("warcry"))<.42,
       alpha: hv.alpha,
@@ -1816,6 +1838,7 @@ function render() {
     ctx.fillStyle = `rgba(${fr},${fg},${fb},${s.toFixed(3)})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
+  finale(ctx,g,nowSec);
   drawDrop(ctx);
 }
 

@@ -34,14 +34,18 @@ export const INTRO_LINES = [
 
 // Boss 出场台词（各 1-2 句）
 export const BOSS_LINES = {
+  treant:'「所有的路，都长在我的根须上。」',
+  vampire:'「你的脉搏，正好赶上午夜的钟声。」',
+  seraph:'「祈祷到此为止。」六片羽翼遮住了太阳。',
+  void:'「你带来的火，够我点亮一瞬。」',
   goblinKing:
     "「我的！下面的每一枚铜板都是王的！」哥布林王抱紧钱袋，王冠歪在油腻的额前。「想过去？先上贡——用金币，或者用你们的骨头，王不挑。」",
   boneLord:
-    "「又一支远征，葬在我脚下。」骸骨领主的声音像雪落进棺木。「把灯留下，或者把命留下——它们最后都归于寂静。」",
+    "「又一支远征，葬在我脚下。」骸骨君王的声音像雪落进棺木。「把灯留下，或者把命留下——它们最后都归于寂静。」",
   golem:
     "「炉火冷了七百年……为什么，还要点亮什么。」魔像转动龟裂的躯体，石音里满是倦意。「为什么不睡。」",
   dragon:
-    "「连太阳都死了，虫子。」暗影幼龙展开翼膜，嗤笑着俯瞰你们。「抱着那点火苗取暖的样子……勉强算有趣。烧个够吧。」",
+    "「连太阳都死了，虫子。」冰霜巨龙展开翼膜，嗤笑着俯瞰你们。「抱着那点火苗取暖的样子……勉强算有趣。烧个够吧。」",
 };
 
 // 奇遇事件（14 个）。text 两句氛围；choices 2-3 个，risk ∈ 低/中/高。
@@ -189,7 +193,9 @@ export const EVENTS = [
 
 // 传说级遗物的风味小字（id 必须与遗物表完全一致）
 import {relics as mythics} from './builds.js';
+import {chapters,trophies} from './chapters.js';
 export const UNIQUE_FLAVOR = {
+  ...Object.fromEntries(trophies.map((u,i)=>[u.id,chapters[i].boss+'专属 · '+u.description])),
   ...Object.fromEntries(mythics.map(([id,,,,desc])=>[id,desc])),
   thunderDawn: "雷声曾在黎明前滚过天空。这是它最后一次响起的形状。",
   bloodOath: "立誓的人早已死去，誓言还在替他流血。",

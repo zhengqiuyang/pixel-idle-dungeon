@@ -10,7 +10,7 @@ function sheet(name) {
   }
   return sheets[name].naturalWidth ? sheets[name] : null;
 }
-for (const id of ['cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
+for (const id of ['monarchs','realms','cathedral','knight','beasts','court','counter','journey','coil','rush','prepare','release','wyrm']) sheet(id);
 const accents = ['#55ffed','#86ffa5','#ff7527','#86ddff','#ed8fff','#dcff6d','#abafff','#ffb14b'];
 const { sin, cos, PI } = Math;
 
@@ -27,17 +27,18 @@ function light(c,x,y,r,color,a) {
 }
 
 export function arena(c,t,floor,dx,dy) {
-  const zone = Math.floor((floor-1)/5)%8;
-  const img = sheet(!zone?'cathedral':zone<5?'worlds':'depths');
+  const zone = Math.floor((floor-1)/5)%7;
+  const custom=zone===1||zone>=4;
+  const img = sheet(custom?'realms':!zone?'cathedral':'worlds');
   if (!img) return false;
-  const cell = (zone-1)%4;
+  const cell = [0,0,1,2,1,2,3][zone];
   const hue = accents[zone];
   c.save();
   c.translate(dx,dy);
   c.imageSmoothingEnabled=true;
   if (zone) {
     // The painted bridge is at 77% in the atlas. Place its surface at y=300.
-    c.drawImage(img,2+cell%2*836,2+Math.floor(cell/2)*470,832,464,-6,0,652,386);
+    c.drawImage(img,2+cell%2*836,2+Math.floor(cell/2)*470,832,464,-6,0,652,custom?422:386);
   } else {
     c.drawImage(img,-3,0,646,360);
     for(const x of [29,612])light(c,x,127,46,'#ff9225',.21+.08*sin(t*8+x));
@@ -50,7 +51,7 @@ export function arena(c,t,floor,dx,dy) {
   c.fillStyle=shade;
   c.fillRect(0,0,640,360);
   // Independent wind fields for snow, ash, spores and foreground leaves.
-  const snow=zone===3, leaves=zone===0||zone===5;
+  const snow=zone===3, leaves=zone===0||zone===1;
   for(let i=0;i<(snow?175:74);i++){
     const v=i%7+1, speed=t*(7+v*3);
     const x=((i*213+speed*.55+sin(i+t)*13)%680+680)%680-20;
@@ -152,6 +153,28 @@ export function snapshotEnemy(id){
 function shadow(c,x,y,r) {
   c.save();c.fillStyle='#01060bbd';
   c.beginPath();c.ellipse(x,y,r,5,0,0,PI*2);c.fill();c.restore();
+}
+// Hand-fitted cells keep the crowns and wings out of adjacent sprites.
+const royals=[
+ [0,0,418,391,387,182],[418,0,410,391,387,191],[828,0,426,392,388,192],
+ [0,394,432,405,391,212],[432,394,392,398,388,165],[824,394,430,413,396,199],
+ [0,806,417,448,433,192],[417,808,400,446,418,116],[818,812,436,442,416,62]
+];
+export function royal(c,index,x,y,t,leap=0,flash=0,id=''){
+  const img=sheet('monarchs');
+  if(!img)return false;
+  const frame=royals[index];
+  const air=[3,5,6].includes(index);
+  const lift=(air?12+Math.sin(t*3)*6:0)+leap*20;
+  x-=leap*72;
+  shadow(c,x,y,frame[5]*.33);
+  if(id)lastEnemy={key:id,img,frame,x,y:y-lift};
+  c.save();
+  c.imageSmoothingEnabled=true;
+  light(c,x,y-64,113,index===7?'#ffc238':['#937dff','#96ff4e','#ff4112','#79ebff','#ff224f','#ffeead','#c059ff'][index]||'#ffae43',.22+leap*.34);
+  draw(c,img,frame,x,y-lift,flash);
+  c.restore();
+  return true;
 }
 export function actor(c,key,x,y,t,o,fire,progress,parryAge) {
   key=key.split('_')[0].replace(/\d+$/,'');

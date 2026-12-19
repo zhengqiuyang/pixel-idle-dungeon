@@ -97,7 +97,7 @@ export function newGame() {
     },
     upgrades: { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0 },
     inventory: [],
-    job: "knight",paths:{},collection:[],focusSet:null,dryBoss:0,
+    frontier:1,spirit:0,autoSpirit:true,job: "knight",paths:{},collection:[],focusSet:null,dryBoss:0,
     equipped: { weapon: null, head: null, armor: null, trinket: null },
     muted: false,
     lastSaved: Date.now(),
@@ -399,6 +399,9 @@ export function sanitizeState(raw) {
   s.chronicle = sanitizeChronicle(raw.chronicle);
   s.seenIntro = !!raw.seenIntro;
   s.stats = sanitizeStats(raw.stats);
+  s.frontier=Math.floor(toNum(raw.frontier,s.floor,s.floor,s.bestFloor));
+  s.spirit=toNum(raw.spirit,0,0,100);
+  s.autoSpirit=raw.autoSpirit!==false;
   s.paths=cleanPaths(s,raw.paths);
   s.focusSet=typeof raw.focusSet==='string'&&Object.hasOwn(sets,raw.focusSet)?raw.focusSet:null;
   s.dryBoss=Math.floor(toNum(raw.dryBoss,0,0,4));
@@ -734,7 +737,8 @@ export function performPrestige(state) {
   state.bestFloor = Math.max(1, Math.floor(Number(state.bestFloor) || 1), curFloor);
 
   // 重置本轮进度
-  state.floor = startFloor;
+  state.floor = state.frontier = startFloor;
+  state.spirit=0;
   state.killsOnFloor = 0;
   state.gold = 0;
   state.upgrades = { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0 };

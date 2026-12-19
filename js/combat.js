@@ -129,6 +129,118 @@ const EXECUTE_THRESHOLD_DEF = 0.25; // execute 未给阈值时的默认血线
 // ---- 运行时（init 时重置）----
 let S = null;        // state 引用（原地读写）
 let hooks = null;    // { onEvent(type, payload) }
+import {chapter,chapters} from './chapters.js';
+// Front target owns the guard clock. Rear enemies keep their own health and attack timers.
+let ranks=[], eventId='', casting=0, awake=0, spiritJob='', readyTime=0;
+const lanes=[[543,288],[364,287],[509,192],[589,213],[387,199],[597,302]];
+function reserve(data,i){
+  const [x,y]=lanes[i];
+  if(y<240){
+    const flyer=[['bat','蝙蝠'],['ghost','幽灵'],['imp','小恶魔']][(i+chapter(S.floor).i)%3];
+    Object.assign(data,{id:flyer[0],sprite:flyer[0],name:flyer[1]});
+  }
+  return {data,x,y,hp:data.hp,timer:1.6+i*.37,flash:0};
+}
+function muster(data,idx){
+  eventId='';
+  ranks=[];
+  if(data.isBoss)return;
+  const remaining=BALANCE.MONSTERS_PER_FLOOR-idx;
+  if(idx===3){
+    const roll=Math.random();
+    eventId=roll<.24?'thief':roll<.45?'raid':roll<.62?'shrine':roll<.8?'cache':'rift';
+  }
+  const count=Math.min(remaining,eventId==='raid'?7:idx===3?4:3);
+  const troop=[data];
+  for(let i=1;i<count;i++)troop.push(monsterFor(S.floor,idx+i));
+  for(const m of troop){
+    if(eventId==='raid')m.gold*=2;
+    if(eventId==='rift')m.hp=Math.ceil(m.hp*1.3);
+  }
+  if(eventId==='thief'){
+    data.thief=8;
+    data.original=data.name;
+    data.name='宝藏哥布林';
+  }
+  if(eventId==='shrine')S.spirit=100;
+  ranks=troop.slice(1).map(reserve);
+  if(eventId)emit('invasion',{id:eventId});
+}
+function gain(n){
+  if(!awake&&!casting)S.spirit=Math.min(100,(S.spirit||0)+n);
+}
+export function awaken(){
+  if(phase!=='fight'||casting||awake||S.spirit<100)return false;
+  spiritJob=jobId(S.job);
+  casting=.86;
+  readyTime=S.spirit=0;
+  emit('transcend',{job:spiritJob});
+  return true;
+}
+function releaseSpirit(){
+  awake=7;
+  const h=S.hero;
+  let power=5;
+  switch(spiritJob){
+    case 'knight':addBarrier(.25);break;
+    case 'reaver':
+      power+=5*(1-h.hpNow/h.maxHp);
+      healHero(Math.ceil(h.maxHp*.3),collectMods());break;
+    case 'oracle':monster.freeze=3;break;
+    case 'shade':power=monster.hpNow<=monster.maxHp/2?12:6;break;
+  }
+  emit('unleash',{job:spiritJob});
+  dealToMonster(Math.ceil(h.atk*power+monster.maxHp*.12),'skill','nova',{job:spiritJob});
+}
+function cleave(v,source,evt,extra,finisher){
+  if(!ranks.length||evt==='dotTick'||source==='dot')return;
+  const full=evt==='nova'||finisher||extra?.ultimate;
+  const chain=evt==='lightning'||extra?.proc==='bolt'||extra?.id==='vera';
+  const mult=full ? 1 : chain ? .8 : source==='companion' ? .42 : evt==='proc' ? .55 : .38;
+  for(const [i,target] of ranks.entries()){
+    const dmg=Math.max(1,Math.round(v*mult*(chain&&!full ? .84**i : 1)));
+    target.hp-=dmg;
+    target.flash=.22;
+    pushDps(dmg,source);
+    emit('splash',{x:target.x,y:target.y,dmg,chain,full,dead:target.hp<=0});
+    if(target.hp<=0)onKill(target.data,true);
+  }
+  ranks=ranks.filter(t=>t.hp>0);
+}
+function flank(dt){
+  const m=monster.data;
+  if(m.thief){
+    m.thief=Math.max(0,m.thief-dt);
+    if(!m.thief){
+      m.name=m.original;
+      eventId='';
+      emit('escaped',{});
+    }
+  }
+  if(monster.freeze>0)return;
+  for(const unit of ranks){
+    unit.timer-=dt;
+    if(unit.timer>0)continue;
+    unit.timer=2.9;
+    const mods=collectMods();
+    const dmg=rollDamage(unit.data.atk,S.hero.def,0).damage;
+    emit('volley',{x:unit.x,y:unit.y});
+    receiveStrike(Math.max(1,Math.ceil(dmg*.23*(1-Math.min(.8,mods.bond.dmgReducePct||0)))),mods,unit.data);
+    if(phase!=='fight')break;
+  }
+}
+function promote(){
+  const next=ranks.shift(),data=next.data;
+  const {phoenixUsed,wallUsed,freeze}=monster;
+  monster={...encounter(),phoenixUsed,wallUsed,freeze,data,hpNow:next.hp,maxHp:data.hp,tags:data.tags||[],elite:data.isElite};
+  monDebuff.chillT=monDebuff.armorBreakT=dotAcc=0;
+  monDebuff.burn={t:0,dps:0,acc:0};
+  monDebuff.bleed={t:0,dps:0,acc:0,layers:0,perLayer:0,stack:1};
+  view.monster.sprite=data.sprite+'0';
+  view.monster.x=Math.max(MONSTER_X+12,next.x/2);
+  phase='enter';
+}
+
 let phase = "idle";  // idle | enter | fight | kill | heroDead
 let monster = null;  // { data, hpNow, maxHp, index, tags, elite }
 let heroTimer = 0;   // 英雄下次攻击倒计时
@@ -555,6 +667,8 @@ function dealToMonster(dmg, source, evt, extra) {
   pushDps(v, source);
   const dead = monster.hpNow <= 0;
   if (evt) emit(evt, { x: MONSTER_X, y: GROUND_Y, dmg: v, source, attack: S.hero.atk, fatal: dead, finisher, ...(extra || {}) });
+  if(evt==='hit'||evt==='crit')gain(extra?.counter?8:4);
+  cleave(v,source,evt,extra,finisher);
   if (dead) onKill();
   return v;
 }
@@ -755,6 +869,7 @@ function spawnMonster() {
   attempted = false;
   const idx = Math.max(0, Math.min(BALANCE.MONSTERS_PER_FLOOR - 1, Math.floor(S.killsOnFloor) || 0));
   const data = monsterFor(S.floor, idx);
+  muster(data,idx);
 
   // ---- HUD tags 契约：精英/剧毒/高甲（精英与 isElite 来自 data 层）----
   const tags = Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string" && t) : [];
@@ -793,6 +908,7 @@ function spawnMonster() {
 
 function advanceFloor() {
   S.floor += 1;
+  S.frontier=Math.max(S.floor,S.frontier||1);
   S.killsOnFloor = 0;
   S.bestFloor = Math.max(1, Math.floor(Number(S.bestFloor) || 1), S.floor);
   if (S.floor >= 20) addChronicle(S, MILESTONE_TEXTS.floor20, "floor20");
@@ -820,7 +936,8 @@ function advanceFloor() {
 // 击杀结算：金币（goldPct 乘区 + goldOnKill 固定）/经验/升级/掉落（dropLuck
 // 重掷）/智能过滤 → 英雄回满血 → 层数推进 → 下一只走入 → v2 统计入账
 // ---------------------------------------------------------------------------
-function onKill() {
+function onKill(m=monster.data,side=false) {
+  gain(10);
   const b=build(S);
   if(b.harvester)followers.shades=4;
   if(b.lich)followers.bones=Math.min(3,followers.bones+1);
@@ -829,7 +946,7 @@ function onKill() {
     emit("shatter",{});
   }
   let first=false;
-  const m = monster.data;
+  const guaranteed=!!m.thief||(!side&&eventId==='cache');
   const mods = collectMods();
   const goldBefore = Number(S.gold) || 0;
 
@@ -861,8 +978,11 @@ function onKill() {
   // 达到档位及以上的保留入包（档位 1=普通以下全留，2=稀有以上保留，
   // 3=史诗以上保留）；null=关闭。装备页过滤栏 UI 直写该字段（ui.js 契约）。
   let item = null;
-  if (m.isBoss || Math.random() < BALANCE.DROP_CHANCE) {
-    item = m.isBoss&&S.dryBoss>=4 ? rollUniqueItem(S.floor) : rollItem(S.floor, m.isBoss,S.focusSet);
+  if (guaranteed || eventId==='rift'||m.isBoss || Math.random() < BALANCE.DROP_CHANCE) {
+    const trophy=m.isBoss&&Math.random()<.12;
+    item = trophy||(m.isBoss&&S.dryBoss>=4)
+      ? rollUniqueItem(S.floor,trophy)
+      : rollItem(S.floor,m.isBoss||guaranteed,S.focusSet);
     if(m.isBoss)S.dryBoss=item.uniqueId?0:(S.dryBoss||0)+1;
     const luck = dropLuck(mods);
     if (luck > 0 && item.rarity < 2 && Math.random() < luck) {
@@ -891,7 +1011,15 @@ function onKill() {
   S.hero.hpNow = S.hero.maxHp;
 
   // 事件（先 kill 后 gold/drop，日志顺序自然；kill.gold 为实际入账供日志取数）
-  emit("kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain, peak: monster.peak, breaks: monster.breaks, seconds: BALANCE.BOSS_TIME_LIMIT - bossTimer });
+  if(m.thief){
+    for(let i=0;i<2;i++){
+      const bonus=rollItem(S.floor,true,S.focusSet);
+      S.inventory.push(bonus);
+      emit('drop',{item:bonus,first:discover(S,bonus)});
+    }
+    emit('plunder',{});
+  }
+  emit(side?"flankKill":"kill", { x: MONSTER_X, y: GROUND_Y, monster: m, gold: goldGain, peak: monster.peak, breaks: monster.breaks, seconds: BALANCE.BOSS_TIME_LIMIT - bossTimer });
   emit("gold", { amount: goldGain, from: goldBefore });
   if (item) emit("drop", { item,first });
 
@@ -933,6 +1061,11 @@ function onKill() {
 
   // 层数推进：每层 10 只；停留本层开关打开则不推进（计数归零循环）
   S.killsOnFloor += 1;
+  if(side)return;
+  if(eventId==='cache'||eventId==='thief')eventId='';
+  if(ranks.length){promote();return}
+  eventId='';
+  if (m.isBoss&&S.stayFloor)S.killsOnFloor=0;
   if (S.killsOnFloor >= BALANCE.MONSTERS_PER_FLOOR) {
     if (S.stayFloor) S.killsOnFloor = 0;
     else advanceFloor();
@@ -972,6 +1105,8 @@ function heroDown() {
   clearFollowers();
   emit("down", {});
   sparks = blaze = 0;
+  awake=0;
+  for(const t of ranks)t.hp=t.data.hp;
   S.hero.hpNow = 0;
   heroPoisonT = 0;
   heroPoisonAcc = 0;
@@ -1164,7 +1299,7 @@ function heroAttack() {
   if (!monster || phase !== "fight") return;
   const id=jobId(S.job), job=jobs[id];
   const ultimate = ++charge===4;
-  let mult=blaze>0?2:1;
+  let mult=(blaze>0?2:1)*(awake>0?1.65:1);
   if(ultimate){
     charge=0;
     mult*=job.power;
@@ -1189,15 +1324,10 @@ const GUARD_WINDOW = 0.4;
 let swing = 0;
 let chain = 0, chainTime = 0, charge = 0;
 export function resetJobCharge(){
-  charge=0;
+  awake=charge=0;
   if(heroAnim.name==="atk")heroAnim.name="idle";
 }
-const arts = {
-  goblinKing: ["王庭征召","狂王冲锋"],
-  boneLord: ["亡者行军","灵魂虹吸"],
-  golem: ["地脉崩裂","熔岩喷涌"],
-  dragon: ["焚天吐息","陨星雨"],
-};
+const arts=Object.fromEntries(chapters.map(c=>[c.id,c.moves]));
 function encounter() {
   return { echoes:[],freeze:0,poison:0,poisonTime:0,poisonTick:1,phoenixUsed:false,wallUsed:false,lockFirst:false, enraged:false, minions:0, pulses:0, delay:0, peak:0, breaks:0 };
 }
@@ -1212,6 +1342,7 @@ export function guardState() {
   const active = phase === "fight" && monster?.hpNow > 0;
   const interval = BALANCE.MONSTER_ATTACK_INTERVAL;
   return {
+    zone:chapter(S?.floor||1).i,ranks,eventId,thief:monster?.data.thief||0,awake,casting,spiritJob,
     bones:followers?.bones||0,shades:followers?.shades||0,freeze:active?monster.freeze:0,poison:active?monster.poison:0,
     chill:active?monDebuff.chillT:0, charge, chain, chainTime, boss: monster?.data.isBoss, elite: monster?.elite,
     enraged: monster?.enraged, minions: active ? monster.minions : 0,
@@ -1226,7 +1357,7 @@ export function guardState() {
 
 export function counter(style) {
   const g = guardState();
-  if (!g.active || attempted) return;
+  if (!g.active || attempted || casting) return;
   attempted = true;
   if (!g.ready) {
     emit("early", {});
@@ -1272,13 +1403,13 @@ function monsterAttack() {
   if (special) {
     const second = monster.enraged && !monster.lockFirst;
     monster.lockFirst = false;
-    if (!second && (m.id === "goblinKing" || m.id === "boneLord")) {
+    if (!second && ['treant','boneLord','vampire'].includes(m.id)) {
       monster.minions = 3;
-    } else if (m.id === "boneLord") {
+    } else if (['boneLord','treant','vampire'].includes(m.id)) {
       const heal = Math.min(monster.maxHp - monster.hpNow, base * 2, Math.ceil(monster.maxHp * .035));
       monster.hpNow += heal;
       factor = 1.3;
-    } else if (second && (m.id === "golem" || m.id === "dragon")) {
+    } else if (second) {
       monster.pulses = 3;
       monster.delay = .32;
       monster.burn = Math.ceil(base * .27);
@@ -1508,6 +1639,8 @@ function updateCompanionsFight(dt) {
 
 /** 奇遇「深渊应答」触发：立即在当前层迎战一位深渊之主 */
 export function triggerBossRush() {
+  casting=0;
+  ranks=[];eventId='';
   if (!S) return false;
   const f = Math.max(1, Math.floor(Number(S.floor) || 1));
   const bossIdx = Math.max(0, Math.ceil(f / BALANCE.BOSS_EVERY) - 1) % BOSS_ROSTER.length;
@@ -1558,6 +1691,7 @@ export function triggerBossRush() {
 // ---------------------------------------------------------------------------
 export function init(state, h) {
   clearFollowers();
+  ranks=[];eventId=spiritJob='';awake=casting=readyTime=0;
   S = state || null;
   hooks = h || null;
   phase = "idle";
@@ -1619,6 +1753,7 @@ export function init(state, h) {
   view.bossTimeLeft = 0;
   view.phase = "idle";
 
+  if(S)S.frontier=Math.max(S.floor,S.frontier||1);
   if (S) spawnMonster(); // 载入即开战（含读档续层：index = killsOnFloor）
   syncCompanionView();
 
@@ -1633,6 +1768,17 @@ export function update(dt) {
   if (!S || !monster) return;
   dt = Math.max(0, Math.min(0.5, Number(dt) || 0)); // 后台回来/掉帧兜底
 
+  if(casting>0){
+    casting=Math.max(0,casting-dt);
+    if(casting===0)releaseSpirit();
+    return;
+  }
+  for(const t of ranks)t.flash=Math.max(0,t.flash-dt);
+  if(phase==='fight'){
+    awake=Math.max(0,awake-dt);
+    readyTime=S.spirit>=100&&S.autoSpirit&&!awake?readyTime+dt:0;
+    if(readyTime>=.55&&awaken())return;
+  }
   // ---- 墙钟与计时 ----
   nowT += dt;
   blaze = Math.max(0, blaze - dt);
@@ -1720,6 +1866,8 @@ export function update(dt) {
           break;
         }
       }
+      flank(dt);
+      if(phase!=='fight')break;
       runBuild(dt);
       if(phase!=="fight")break;
       tickDots(dt);             // 灼烧/流血每秒跳（可击杀切阶段）

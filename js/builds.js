@@ -1,3 +1,4 @@
+import {trophies} from './chapters.js';
 import {jobs,jobId} from './jobs.js';
 
 // The three nodes in a branch are sequential. Five points allow one capstone.
@@ -87,6 +88,8 @@ export function discover(s,it){
   return true;
 }
 export function symbol(it){
+  const trophy=trophies.find(u=>u.id===it.uniqueId);
+  if(trophy)return trophy.art;
   const i=relics.findIndex(([id])=>it.uniqueId===id);
   return i>=0?i:sets[it.setId]?.[1]??({weapon:9,head:12,armor:4,trinket:15}[it.slot]??13);
 }
